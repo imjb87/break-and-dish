@@ -10,13 +10,16 @@ const RADIUS := 13.32
 const WHITE_RADIUS := RADIUS * 15.0 / 16.0
 const STEP := 1.0 / 240.0
 const MAX_SPEED := 1650.0
-const DECEL := 112.0
+const ROLL_DRAG := 3.6
+const ROLL_DAMPING := 0.139
+const ROLL_RESTITUTION := 0.654
 const SLIDE := 600.0
 const MAX_STEPS := 12
 const DROP_TIME := 0.23
 const BALL_RESTITUTION := 0.97
 const RAIL_RESTITUTION := 0.90
 const CAPTURE := 19.0
+const CORNER_CAPTURE := 24.5
 
 enum Kind { WHITE, RED, YELLOW, BLACK }
 
@@ -133,8 +136,9 @@ func strike(direction: Vector2, power: float, spin: Vector2 = Vector2.ZERO) -> b
 
 static func shot_speed(power: float) -> float:
 	var x := clampf(power,0.0,1.0)
-	# Near-linear cue impulse; travel grows naturally with kinetic energy.
-	return MAX_SPEED*pow(x,0.95)
+	# The fitted slow rolling tail needs a finer low-power impulse range.
+	# This exponent is provisional until reference power levels are measured.
+	return MAX_SPEED*pow(x,1.8)
 
 func render_position(ball: Ball) -> Vector2:
 	if not ball.active or not moving():
@@ -147,8 +151,8 @@ func can_place_white(p: Vector2) -> bool:
 	for i in range(1,balls.size()):
 		if balls[i].active and balls[i].pos.distance_to(p) < balls[i].radius+WHITE_RADIUS+0.1:
 			return false
-	for pocket in pockets:
-		if pocket.distance_to(p) < CAPTURE+WHITE_RADIUS:
+	for i in range(pockets.size()):
+		if pockets[i].distance_to(p) < _pocket_radius(i)+WHITE_RADIUS:
 			return false
 	return true
 
@@ -198,7 +202,7 @@ func _step() -> void:
 			ball.vel -= change
 			ball.roll += change*2.5
 		else:
-			ball.vel = ball.vel.move_toward(Vector2.ZERO,DECEL*STEP)
+			ball.vel = ball.vel.move_toward(Vector2.ZERO,(ROLL_DRAG+ROLL_DAMPING*ball.vel.length())*STEP)
 			ball.roll = ball.vel
 		ball.side = move_toward(ball.side,0.0,125.0*STEP)
 		var angular := Vector3(-ball.roll.y,ball.roll.x,ball.side)/ball.radius
@@ -221,11 +225,16 @@ func _step() -> void:
 				_cushions(ball)
 				_capture(ball)
 
+func _pocket_radius(i: int) -> float:
+	return CAPTURE if i==1 or i==4 else CORNER_CAPTURE
+
 func _capture(ball: Ball) -> void:
 	if ball.pos.x>LEFT+30 and ball.pos.x<RIGHT-30 and ball.pos.y>TOP+30 and ball.pos.y<BOTTOM-30:
 		return
-	for pocket in pockets:
-		if ball.pos.distance_squared_to(pocket) <= CAPTURE*CAPTURE:
+	for i in range(pockets.size()):
+		var pocket := pockets[i]
+		var radius := _pocket_radius(i)
+		if ball.pos.distance_squared_to(pocket) <= radius*radius:
 			ball.active = false
 			ball.drop = DROP_TIME
 			ball.drop_start = ball.pos
@@ -283,11 +292,15 @@ func _cushions(ball: Ball) -> void:
 		if speed < 0:
 			if ball.kind == Kind.WHITE:
 				white_rail_hits += 1
-			ball.vel -= n*(1.0+RAIL_RESTITUTION)*speed
-			# Rebound roll component too, avoiding an exaggerated post-cushion braking phase.
-			var roll_normal := ball.roll.dot(n)
-			if roll_normal<0.0:
-				ball.roll -= n*(1.0+RAIL_RESTITUTION*0.65)*roll_normal
+			var rolling := (ball.vel-ball.roll).length_squared()<=9.0
+			var restitution := ROLL_RESTITUTION if rolling else RAIL_RESTITUTION
+			ball.vel -= n*(1.0+restitution)*speed
+			if rolling:
+				ball.roll = ball.vel
+			else:
+				var roll_normal := ball.roll.dot(n)
+				if roll_normal<0.0:
+					ball.roll -= n*(1.0+RAIL_RESTITUTION*0.65)*roll_normal
 			ball.vel += n.orthogonal()*clampf(ball.side*0.18,-absf(speed)*0.28,absf(speed)*0.28)
 			ball.side *= 0.55
 			if first_contact != -1:
@@ -308,8 +321,8 @@ func trace(direction: Vector2) -> Dictionary:
 			var distance := _ray_circle(origin,dir,endpoint,WHITE_RADIUS)
 			if distance>=0 and distance<best:
 				best = distance
-	for pocket in pockets:
-		var distance := _ray_circle(origin,dir,pocket,CAPTURE)
+	for i in range(pockets.size()):
+		var distance := _ray_circle(origin,dir,pockets[i],_pocket_radius(i))
 		if distance>=0 and distance<best:
 			best = distance
 	for i in range(1,balls.size()):

@@ -70,7 +70,7 @@ func _layout() -> void:
 
 func _process(delta: float) -> void:
 	while return_progress.size()<sim.pocketed_balls.size():
-		return_progress.append(0.0)
+		return_progress.append(-Physics.DROP_TIME*1.8)
 	for i in range(return_progress.size()):
 		if return_progress[i]<1.0:
 			return_progress[i] = minf(1.0,return_progress[i]+delta*1.8)
@@ -309,6 +309,8 @@ func _draw_return() -> void:
 	for i in range(return_progress.size()):
 		var dest_y := 594.0-i*27.0
 		var t := return_progress[i]
+		if t<0.0:
+			continue
 		var location := Vector2(1163,161).lerp(Vector2(1211,176),minf(1.0,t*4.0))
 		if t>0.25:
 			location = Vector2(1211,176).lerp(Vector2(1211,dest_y),(t-0.25)/0.75)
