@@ -8,8 +8,8 @@ uniform vec3 axis_y = vec3(0.0,1.0,0.0);
 uniform vec3 axis_z = vec3(0.0,0.0,1.0);
 // Original rendered materials, based on Pro15 photographs under diffuse lighting.
 const vec3 IVORY = vec3(0.96,0.91,0.79);
-const vec3 RED = vec3(0.53,0.034,0.087);
-const vec3 YELLOW = vec3(1.0,0.66,0.015);
+const vec3 RED = vec3(0.47,0.10,0.12);
+const vec3 YELLOW = vec3(1.0,0.73,0.025);
 const vec3 BLACK = vec3(0.035,0.043,0.052);
 varying vec4 tint;
 void vertex(){ tint = COLOR; }
@@ -49,9 +49,9 @@ void fragment(){
 		base=mix(base,vec3(0.025,0.03,0.035),1.0-smoothstep(edge-0.009,edge+0.012,rr));
 	}
 	vec3 light=normalize(vec3(-0.36,-0.48,0.80));
-	float diffuse=0.60+0.40*max(0.0,dot(n,light));
+	float diffuse=0.68+0.32*max(0.0,dot(n,light));
 	float rim=pow(max(0.0,n.z),0.26);
-	vec3 color=base*diffuse*(0.53+0.47*rim);
+	vec3 color=base*diffuse*(0.62+0.38*rim);
 	float spec=pow(max(0.0,dot(n,normalize(vec3(-0.40,-0.46,0.79)))),55.0);
 	float spec2=pow(max(0.0,dot(n,normalize(vec3(0.39,-0.42,0.82)))),120.0);
 	color+=vec3(1.0,0.98,0.94)*(0.72*spec+0.30*spec2);

@@ -7,7 +7,7 @@ const BOTTOM := 612.0
 const CENTRE := Vector2(640, 372)
 const BAULK := 400.0
 const RADIUS := 13.32
-const WHITE_RADIUS := RADIUS * 48.0 / 50.8
+const WHITE_RADIUS := RADIUS * 47.6 / 50.8
 const STEP := 1.0 / 240.0
 const MAX_SPEED := 1650.0
 const ROLL_DRAG := 3.6
@@ -45,7 +45,7 @@ class Ball extends RefCounted:
 		kind = k
 		number = n
 		radius = r
-		mass = 98.0/119.0 if k==Kind.WHITE else 1.0
+		mass = 97.8/118.5 if k==Kind.WHITE else 1.0
 
 var balls: Array[Ball] = []
 var pockets := PackedVector2Array([

@@ -28,3 +28,6 @@ Official Pro15 references (https://ultimatepoolshop.com/products/ultimate-pool-x
 
 ### Fifth internal pass — colour and frame construction
 Reworked cast-metal corner and side pocket inserts as flush rail shapes, removed screen-width background seams, added app icon and automated photo-colour sampling workflow. The official Ultimate Pool colour reference is CPBA Professional 820 signature teal (https://ultimatepoolshop.com/pages/ultimate-pool-cloth); Ironman and LiberWin-style play remain the requested equipment. Photo RGB is lighting dependent; no exact physical dye match claimed. Reference photos are used for analysis only and are not distributed.
+
+### Sixth internal pass — measured palette correction
+Reference colour workflow measured median material midtones: lineup teal #016988, burgundy #510e19, yellow #ec9601; official studio cloth #017377; installed table #01a7bd; official studio balls #7a1c1b and #ffc30e. Pass-four wide capture medians: #0c738c, #700712, #da9003. Adjusted resin shader to warmer burgundy and more luminous golden-yellow, and cloth to a slightly greener, brighter teal between studio and installed reference. Exact manufacturer catalogue dimensions and masses are 50.8/47.6 mm and 118.5/97.8 g (retailer figures rounded). RGB values represent photographed appearance, not certified colour specifications. No release until reviewed.
