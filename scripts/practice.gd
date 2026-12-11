@@ -28,6 +28,7 @@ const BALL_TEXTURES = [preload("res://assets/ball_white.svg"),preload("res://ass
 const BALL_SHADOW = preload("res://assets/ball_shadow.svg")
 const POWER_TRAVEL := 328.0
 const POWER_TOP := 194.0
+const POWER_BOTTOM := 563.0
 const CUE_TRAVEL := 105.0
 const STROKE_TIME := 0.075
 const TEXT := Color("#edf3f6")
@@ -513,16 +514,15 @@ func _hud() -> void:
 		var half_width := 16.0 if i%5==0 else (11.0 if i%2==0 else 8.0)
 		draw_line(Vector2(1229-half_width+AIM_SHIFT+right_shift,y),Vector2(1229+half_width+AIM_SHIFT+right_shift,y),Color(0.07,0.08,0.10,fade*0.7),1.2,true)
 		draw_line(Vector2(1229-half_width+AIM_SHIFT+right_shift,y+1.0),Vector2(1229+half_width+AIM_SHIFT+right_shift,y+1.0),Color(0.83,0.85,0.9,fade*0.34),0.7,true)
-	var cue_rect := Rect2(51+POWER_SHIFT+left_shift,POWER_TOP+POWER_TRAVEL*power,17,POWER_TRAVEL)
-	draw_rect(Rect2(49+POWER_SHIFT+left_shift,POWER_TOP,22,POWER_TRAVEL),Color("#241a13"))
-	if power>0.0:
-		var fill_height := POWER_TRAVEL*power
-		draw_texture_rect_region(POWER_FILL,Rect2(49+POWER_SHIFT+left_shift,POWER_TOP,22,fill_height),Rect2(0,0,POWER_FILL.get_width(),POWER_FILL.get_height()*power))
-	# Crop the moving miniature cue to the recessed channel.
-	var visible_height := maxf(0.0,POWER_TOP+POWER_TRAVEL-cue_rect.position.y)
+	var cue_y := POWER_TOP+POWER_TRAVEL*power
+	var track_height := POWER_BOTTOM-POWER_TOP
+	var track_rect := Rect2(49+POWER_SHIFT+left_shift,POWER_TOP,22,track_height)
+	var brightness := lerpf(0.23,1.0,sqrt(power))
+	draw_texture_rect(POWER_FILL,track_rect,false,Color(brightness,brightness,brightness))
+	var cue_rect := Rect2(51+POWER_SHIFT+left_shift,cue_y,17,track_height)
+	var visible_height := minf(track_height,maxf(0.0,POWER_BOTTOM-cue_y))
 	if visible_height>0.0:
-		var portion := visible_height/cue_rect.size.y
-		draw_texture_rect_region(POWER_CUE,Rect2(cue_rect.position,Vector2(cue_rect.size.x,visible_height)),Rect2(0,0,POWER_CUE.get_width(),POWER_CUE.get_height()*portion))
+		draw_texture_rect_region(POWER_CUE,Rect2(cue_rect.position,Vector2(cue_rect.size.x,visible_height)),Rect2(0,0,POWER_CUE.get_width(),POWER_CUE.get_height()*visible_height/track_height))
 
 	if show_diagnostics:
 		_center_label(Vector2(60+POWER_SHIFT+left_shift,604),"%d%%" % roundi(power*100.0),15,Color("#dfd5bd"))

@@ -267,6 +267,8 @@ func _integrate(dt: float) -> void:
 func _capture_throat(ball: Ball) -> void:
 	if not ball.active or ball.vel.is_zero_approx():
 		return
+	if ball.pos.y>TOP+39.0 and ball.pos.y<BOTTOM-39.0:
+		return
 	for i in range(pockets.size()):
 		var pocket := pockets[i]
 		if ball.vel.dot(pocket-ball.pos)<=0.0:

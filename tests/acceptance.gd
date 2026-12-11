@@ -61,10 +61,10 @@ func _run() -> void:
 				sim.empty_table()
 				var ball = sim.balls[1]
 				ball.active = true
-				var left := i==0 or i==3
-				var top := i<3
-				var x := Physics.LEFT+ball.radius+0.15 if left else Physics.RIGHT-ball.radius-0.15
-				var y := Physics.TOP+ball.radius+0.15 if top else Physics.BOTTOM-ball.radius-0.15
+				var left: bool = i==0 or i==3
+				var top: bool = i<3
+				var x: float = Physics.LEFT+ball.radius+0.15 if left else Physics.RIGHT-ball.radius-0.15
+				var y: float = Physics.TOP+ball.radius+0.15 if top else Physics.BOTTOM-ball.radius-0.15
 				if along_long_rail:
 					ball.pos = Vector2(x+(155.0 if left else -155.0),y)
 					ball.vel = Vector2(-speed if left else speed,0)
@@ -75,6 +75,17 @@ func _run() -> void:
 				ball.roll = ball.vel
 				settle(sim)
 				check(not ball.active and sim.pocketed_numbers==[ball.number] and sim.escaped.is_empty(),"frozen rail pot corner %d long=%s speed=%.0f" % [i,along_long_rail,speed])
+	# End-to-end shot: cue strikes an object frozen to the top cushion.
+	sim.empty_table()
+	var target = sim.balls[1]
+	target.active = true
+	target.pos = Vector2(365.0,Physics.TOP+target.radius+0.15)
+	target.previous_pos = target.pos
+	sim.balls[0].pos = target.pos+Vector2(90.0,0.0)
+	sim.balls[0].previous_pos = sim.balls[0].pos
+	sim.strike(Vector2.LEFT,0.5)
+	settle(sim)
+	check(not target.active and sim.pocketed_numbers.has(target.number) and sim.first_contact==1 and sim.escaped.is_empty(),"cue-to-object frozen top rail pot")
 	# A rail strike well away from a mouth cannot count as a pot.
 	for y in [220.0,372.0,530.0]:
 		sim.empty_table()
