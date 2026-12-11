@@ -9,13 +9,13 @@ const BAULK := 400.0
 const RADIUS := 13.32
 const WHITE_RADIUS := RADIUS * 15.0 / 16.0
 const STEP := 1.0 / 240.0
-const MAX_SPEED := 2050.0
-const DECEL := 175.0
-const SLIDE := 650.0
+const MAX_SPEED := 1510.0
+const DECEL := 135.0
+const SLIDE := 540.0
 const MAX_STEPS := 12
 const DROP_TIME := 0.23
 const BALL_RESTITUTION := 0.97
-const RAIL_RESTITUTION := 0.82
+const RAIL_RESTITUTION := 0.84
 const CAPTURE := 19.0
 
 enum Kind { WHITE, RED, YELLOW, BLACK }
@@ -52,6 +52,9 @@ var first_contact := -1
 var potted: Array[int] = []
 var escaped: Array[int] = []
 var cushion_after_contact := false
+var shot_distance := 0.0
+var shot_time := 0.0
+var last_power := 0.0
 
 func _init() -> void:
 	for y in [TOP, BOTTOM]:
@@ -71,6 +74,13 @@ func _init() -> void:
 
 func _rail(a: Vector2, b: Vector2) -> void:
 	rails.append(PackedVector2Array([a,b]))
+
+func empty_table() -> void:
+	rack()
+	for i in range(1,balls.size()):
+		balls[i].active = false
+	balls[0].pos = Vector2(340,372)
+	balls[0].previous_pos = balls[0].pos
 
 func rack() -> void:
 	balls.clear()
@@ -96,6 +106,9 @@ func _clear_shot() -> void:
 	potted.clear()
 	escaped.clear()
 	cushion_after_contact = false
+	shot_distance = 0.0
+	shot_time = 0.0
+	last_power = 0.0
 
 func moving() -> bool:
 	for ball in balls:
@@ -107,19 +120,20 @@ func strike(direction: Vector2, power: float, spin: Vector2 = Vector2.ZERO) -> b
 	if moving() or not balls[0].active or direction.is_zero_approx() or power <= 0:
 		return false
 	_clear_shot()
+	last_power = clampf(power,0.0,1.0)
 	var speed := shot_speed(power)
 	balls[0].vel = direction.normalized()*speed
-	balls[0].roll = direction.normalized()*speed*(-spin.y*1.65)
+	balls[0].roll = direction.normalized()*speed*(-spin.y*2.05)
 	balls[0].side = spin.x*speed*0.85
 	return true
 
 static func shot_speed(power: float) -> float:
 	var x := clampf(power,0.0,1.0)
-	# Fine control at low power, progressive acceleration for long shots and breaks.
-	return MAX_SPEED*(0.35*x+0.65*x*x)
+	# Near-linear cue impulse; travel grows naturally with kinetic energy.
+	return MAX_SPEED*pow(x,0.95)
 
 func render_position(ball: Ball) -> Vector2:
-	if not ball.active or accumulator <= 0.0:
+	if not ball.active or not moving():
 		return ball.pos
 	return ball.previous_pos.lerp(ball.pos,clampf(accumulator/STEP,0.0,1.0))
 
@@ -158,6 +172,7 @@ func advance(delta: float) -> void:
 		steps += 1
 
 func _step() -> void:
+	shot_time += STEP
 	for ball in balls:
 		ball.previous_pos = ball.pos
 		if not ball.active:
@@ -169,6 +184,8 @@ func _step() -> void:
 		if ball.vel == Vector2.ZERO and ball.roll == Vector2.ZERO:
 			continue
 		var displacement := ball.vel*STEP
+		if ball.kind == Kind.WHITE:
+			shot_distance += displacement.length()
 		ball.pos += displacement
 		var slip := ball.vel-ball.roll
 		if slip.length()>1.0:
@@ -180,7 +197,7 @@ func _step() -> void:
 			ball.vel = ball.vel.move_toward(Vector2.ZERO,DECEL*STEP)
 			ball.roll = ball.vel
 		ball.side = move_toward(ball.side,0.0,125.0*STEP)
-		var angular := Vector3(ball.roll.y,-ball.roll.x,ball.side)/ball.radius
+		var angular := Vector3(-ball.roll.y,ball.roll.x,ball.side)/ball.radius
 		if angular.length_squared()>0.001:
 			ball.orientation = (Basis(angular.normalized(),angular.length()*STEP)*ball.orientation).orthonormalized()
 		if ball.vel.length_squared()<4.0 and ball.roll.length_squared()<4.0:
@@ -188,7 +205,7 @@ func _step() -> void:
 			ball.roll = Vector2.ZERO
 			ball.side = 0.0
 		_capture(ball)
-	for iteration in range(3):
+	for iteration in range(4):
 		for i in range(balls.size()):
 			if not balls[i].active:
 				continue
@@ -259,7 +276,11 @@ func _cushions(ball: Ball) -> void:
 		var speed := ball.vel.dot(n)
 		if speed < 0:
 			ball.vel -= n*(1.0+RAIL_RESTITUTION)*speed
-			ball.vel += n.orthogonal()*clampf(ball.side*0.22,-absf(speed)*0.35,absf(speed)*0.35)
+			# Rebound roll component too, avoiding an exaggerated post-cushion braking phase.
+			var roll_normal := ball.roll.dot(n)
+			if roll_normal<0.0:
+				ball.roll -= n*(1.0+RAIL_RESTITUTION*0.65)*roll_normal
+			ball.vel += n.orthogonal()*clampf(ball.side*0.18,-absf(speed)*0.28,absf(speed)*0.28)
 			ball.side *= 0.55
 			if first_contact != -1:
 				cushion_after_contact = true

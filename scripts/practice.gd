@@ -1,6 +1,8 @@
 extends Node2D
 const Physics = preload("res://scripts/pool_physics.gd")
-const POWER_RECT := Rect2(20,150,84,460)
+const POWER_RECT := Rect2(13,145,95,459)
+const DRILL_RECT := Rect2(18,644,150,56)
+const DIAG_RECT := Rect2(1112,650,151,50)
 const RESET_RECT := Rect2(1130,20,130,48)
 const AIM_RECT := Rect2(115,80,1050,575)
 const FINE_RECT := Rect2(1180,145,88,460)
@@ -8,9 +10,14 @@ const SPIN_RECT := Rect2(1050,12,65,64)
 const SPIN_CENTER := Vector2(640,360)
 const SPIN_RADIUS := 125.0
 const TABLE_TEXTURE = preload("res://assets/table.svg")
+const UI_TEXTURE = preload("res://assets/hud.svg")
+const CUE_TEXTURE = preload("res://assets/cue.svg")
+const HANDLE_TEXTURE = preload("res://assets/power_handle.svg")
+const CUE_LENGTH := 350.0
 const BALL_TEXTURES = [preload("res://assets/ball_white.svg"),preload("res://assets/ball_red.svg"),preload("res://assets/ball_yellow.svg"),preload("res://assets/ball_black.svg")]
 const BALL_SHADOW = preload("res://assets/ball_shadow.svg")
-const POWER_TRAVEL := 398.0
+const POWER_TRAVEL := 390.0
+const POWER_TOP := 170.0
 const CUE_TRAVEL := 105.0
 const STROKE_TIME := 0.075
 const TEXT := Color("#edf3f6")
@@ -40,6 +47,9 @@ var trace_origin := Vector2(INF,INF)
 var frame_ms := 0.0
 var slow_frames := 0
 var show_diagnostics := false
+var drill := false
+var power_grab := 0.0
+var cue_start_angle := 0.0
 
 func _ready() -> void:
 	font = ThemeDB.fallback_font
@@ -100,6 +110,13 @@ func _input(event: InputEvent) -> void:
 func _begin(id: int,p: Vector2) -> void:
 	if pointer != -2:
 		return
+	if DIAG_RECT.has_point(p):
+		show_diagnostics = not show_diagnostics
+		return
+	if DRILL_RECT.has_point(p):
+		drill = not drill
+		_reset()
+		return
 	if RESET_RECT.has_point(p):
 		_reset()
 		return
@@ -121,11 +138,13 @@ func _begin(id: int,p: Vector2) -> void:
 		gesture = "place"
 	elif POWER_RECT.has_point(p) and not placing:
 		gesture = "power"
-		power = 0.0
+		power_grab = p.y-POWER_TOP if absf(p.y-POWER_TOP)<24.0 else 0.0
+		power = clampf((p.y-POWER_TOP-power_grab)/POWER_TRAVEL,0.0,1.0)
 	elif FINE_RECT.has_point(p) and not placing:
 		gesture = "fine"
 	elif not placing and _cue_hit(p):
-		gesture = "cue"
+		gesture = "cue_pending"
+		cue_start_angle = angle
 		power = 0.0
 	elif AIM_RECT.has_point(p) and not placing:
 		gesture = "aim"
@@ -143,7 +162,18 @@ func _drag(id: int,p: Vector2) -> void:
 		angle += (p.y-previous.y)*0.00050
 		wheel_offset = fposmod(wheel_offset+p.y-previous.y,24.0)
 	elif gesture == "power":
-		power = clampf((p.y-anchor.y)/POWER_TRAVEL,0.0,1.0)
+		power = clampf((p.y-POWER_TOP-power_grab)/POWER_TRAVEL,0.0,1.0)
+	elif gesture == "cue_pending":
+		var movement := p-anchor
+		var direction := Vector2.from_angle(cue_start_angle)
+		if movement.length()>7.0:
+			if -movement.dot(direction)>absf(movement.dot(direction.orthogonal()))*1.15:
+				gesture = "cue"
+				power = clampf(-movement.dot(direction)/CUE_TRAVEL,0.0,1.0)
+			else:
+				gesture = "aim"
+				var origin: Vector2 = sim.balls[0].pos
+				angle += (anchor-origin).angle_to(p-origin)*0.82
 	elif gesture == "cue":
 		power = clampf((anchor-p).dot(Vector2.from_angle(angle))/CUE_TRAVEL,0.0,1.0)
 	elif gesture == "aim":
@@ -185,7 +215,7 @@ func _end(id: int,p: Vector2,cancelled: bool) -> void:
 func _cue_hit(p: Vector2) -> bool:
 	var dir := Vector2.from_angle(angle)
 	var tip: Vector2 = sim.balls[0].pos-dir*(Physics.WHITE_RADIUS+6.0)
-	var butt := tip-dir*260.0
+	var butt := tip-dir*CUE_LENGTH
 	var nearest := Geometry2D.get_closest_point_to_segment(p,tip,butt)
 	return p.distance_squared_to(nearest)<=24.0*24.0
 
@@ -195,7 +225,10 @@ func _set_spin(p: Vector2) -> void:
 		spin = (offset/SPIN_RADIUS).limit_length(0.87)
 
 func _reset() -> void:
-	sim.rack()
+	if drill:
+		sim.empty_table()
+	else:
+		sim.rack()
 	stroke_left = 0.0
 	trace_angle = INF
 	spin = Vector2.ZERO
@@ -223,7 +256,7 @@ func _panel(rect: Rect2,color: Color,rounding: int=12,border: Color=Color.TRANSP
 func _draw() -> void:
 	if font == null:
 		return
-	draw_rect(Rect2(0,0,1280,720),Color("#10171f"))
+	draw_texture_rect(UI_TEXTURE,Rect2(0,0,1280,720),false)
 	_table()
 	if not sim.moving() and not placing:
 		_aim()
@@ -245,7 +278,8 @@ func _draw() -> void:
 	if spin_open:
 		_spin_overlay()
 	if show_diagnostics:
-		_label(Vector2(20,704),"%d FPS | %.1f ms | slow %d" % [Engine.get_frames_per_second(),frame_ms,slow_frames],16)
+		_label(Vector2(180,665),"%d FPS  •  %.1f ms  •  slow %d" % [Engine.get_frames_per_second(),frame_ms,slow_frames],15)
+		_label(Vector2(180,687),"Last shot: %.0f%%  /  %.2f lengths  /  %.2fs" % [sim.last_power*100.0,sim.shot_distance/960.0,sim.shot_time],15)
 
 func _table() -> void:
 	draw_texture_rect(TABLE_TEXTURE,Rect2(0,0,1280,720),false)
@@ -302,7 +336,8 @@ func _aim() -> void:
 	var target: Vector2 = trace["point"]
 	if stroke_left<=0.0:
 		_dashed(origin+dir*Physics.WHITE_RADIUS,target)
-		draw_arc(target,Physics.WHITE_RADIUS,0,TAU,48,Color(1,1,1,0.9),1.5,true)
+		draw_arc(target,Physics.WHITE_RADIUS,0,TAU,48,Color("#10161b"),4.5,true)
+		draw_arc(target,Physics.WHITE_RADIUS,0,TAU,48,Color(1,1,1,0.95),2.0,true)
 	if stroke_left<=0.0 and trace["ball"]>=0:
 		var hit: Vector2 = sim.balls[trace["ball"]].pos
 		var outgoing := (hit-target).normalized()
@@ -311,42 +346,47 @@ func _aim() -> void:
 		if tangent.length()>0.03:
 			_dashed(target,target+tangent.normalized()*65)
 	var tip := origin-dir*(Physics.WHITE_RADIUS+(6.0 if stroke_left<=0.0 else 0.0)+power*75.0)
-	var butt := tip-dir*260
-	var cross := dir.orthogonal()
-	draw_colored_polygon(PackedVector2Array([tip+cross*2,tip-cross*2,butt-cross*6,butt+cross*6]),Color("#c9a779"))
-	draw_line(butt,tip.lerp(butt,0.55),Color("#292a30"),10,true)
-	draw_line(tip,tip-dir*5,Color("#8ac6d3"),4,true)
+	draw_set_transform(tip,angle,Vector2.ONE)
+	draw_texture_rect(CUE_TEXTURE,Rect2(-CUE_LENGTH,-10,CUE_LENGTH,20),false)
+	draw_set_transform(Vector2.ZERO)
 
 func _dashed(a: Vector2,b: Vector2) -> void:
 	if a.distance_squared_to(b)<1.0:
 		return
-	draw_line(a,b,Color(1,1,1,0.86),2.0,true)
+	draw_line(a,b,Color("#172229"),4.0,true)
+	draw_line(a,b,Color(1,1,1,0.94),1.9,true)
+
+func _center_label(p: Vector2,s: String,size: int,color: Color=TEXT) -> void:
+	var w := font.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x
+	_label(p-Vector2(w*0.5,0),s,size,color)
 
 func _hud() -> void:
-	_panel(Rect2(0,0,1280,80),Color("#14202e"),0)
-	_panel(Rect2(112,9,390,61),Color("#23384d"),9,Color("#4c7293"))
-	_panel(Rect2(778,9,265,61),Color("#202c3d"),9,Color("#425269"))
-	_label(Vector2(126,32),"YOU",20)
-	_label(Vector2(791,31),"PRACTICE",20)
-	_label(Vector2(520,30),"BREAK & DISH",23)
-	_label(Vector2(574,58),"FREE PLAY",17,MUTED)
-	_panel(SPIN_RECT,Color("#293b50"),10,Color("#647b91"))
-	_ball(SPIN_RECT.get_center(),24,Physics.Kind.WHITE)
-	draw_arc(SPIN_RECT.get_center()+spin*23,4.5,0,TAU,24,Color("#d62b3b"),2,true)
-	_panel(Rect2(1205,167,40,410),Color("#142230"),12,Color("#688093"))
-	for i in range(17):
-		var y := 175.0+fposmod(i*24.0+wheel_offset,392.0)
-		var fade := clampf(minf(y-175.0,567.0-y)/55.0,0.0,1.0)
-		draw_line(Vector2(1210,y),Vector2(1240,y),Color(0.67,0.75,0.81,fade),2,true)
-	_label(Vector2(1191,605),"AIM",18,MUTED)
-	_panel(RESET_RECT,Color("#263746"),10,Color("#4b6270"))
-	_label(Vector2(1151,51),"Reset",22)
-	_panel(Rect2(43,166,36,410),Color("#263746"),14)
-	draw_rect(Rect2(49,172,24,POWER_TRAVEL*power),Color("#e5ba67"))
-	for i in range(1,10):
-		draw_line(Vector2(49,172+i*39.8),Vector2(73,172+i*39.8),Color(0.06,0.10,0.15,0.55),1.0,true)
-	_panel(Rect2(31,165+POWER_TRAVEL*power,60,18),Color("#dce6ed"),7)
-	_label(Vector2(24,608),"POWER",17,MUTED)
+	_label(Vector2(130,29),"YOU",19)
+	_label(Vector2(804,29),"PRACTICE",19)
+	_center_label(Vector2(640,30),"BREAK & DISH",22,Color("#f5e4ba"))
+	_center_label(Vector2(640,56),"FREE PLAY",15,Color("#b8c9dc"))
+	_ball(SPIN_RECT.get_center(),23,Physics.Kind.WHITE)
+	draw_arc(SPIN_RECT.get_center()+spin*22,4.5,0,TAU,24,Color("#dd2638"),2.4,true)
+	# The static shell and controls are textured once; only moving parts are drawn here.
+	for i in range(18):
+		var y := 171.0+fposmod(i*22.0+wheel_offset,390.0)
+		var fade := clampf(minf(y-171.0,561.0-y)/48.0,0.0,1.0)
+		draw_line(Vector2(1212,y),Vector2(1246,y),Color(0.04,0.07,0.11,fade),3.5,true)
+		draw_line(Vector2(1213,y-2),Vector2(1245,y-2),Color(0.74,0.82,0.90,fade*0.65),1.5,true)
+	if power>0.0:
+		var height := POWER_TRAVEL*power
+		draw_rect(Rect2(48,POWER_TOP,23,height),Color("#f5ad36"))
+		draw_rect(Rect2(48,POWER_TOP,5,height),Color("#ffe6a0"))
+		for i in range(1,10):
+			var y := POWER_TOP+i*39.0
+			if y<POWER_TOP+height:
+				draw_line(Vector2(48,y),Vector2(71,y),Color(0.15,0.09,0.03,0.65),1.0,true)
+	draw_texture_rect(HANDLE_TEXTURE,Rect2(29,POWER_TOP-13+POWER_TRAVEL*power,61,26),false)
+	_center_label(Vector2(60,604),"%d%%" % roundi(power*100.0) if power>0.0 else "POWER",15,Color("#dfd5bd"))
+	_center_label(Vector2(1228,604),"AIM",15,Color("#c1d0dd"))
+	_center_label(Vector2(1195,51),"RESET",18)
+	_center_label(Vector2(93,679),"RACK" if drill else "SHOT LAB",15,Color("#d8e4f0"))
+	_center_label(Vector2(1187,681),"STATS ON" if show_diagnostics else "STATS",15,Color("#d8e4f0"))
 	var reds := 0
 	var yellows := 0
 	for ball in sim.balls:
@@ -356,10 +396,6 @@ func _hud() -> void:
 			yellows += 1
 	for i in range(7):
 		if i<reds:
-			_ball(Vector2(149+i*24,52),9,Physics.Kind.RED)
-		else:
-			draw_circle(Vector2(149+i*24,52),9,Color("#313c45"))
+			_ball(Vector2(144+i*26,52),10,Physics.Kind.RED)
 		if i<yellows:
-			_ball(Vector2(806+i*24,53),9,Physics.Kind.YELLOW)
-		else:
-			draw_circle(Vector2(806+i*24,53),9,Color("#313c45"))
+			_ball(Vector2(817+i*26,52),10,Physics.Kind.YELLOW)

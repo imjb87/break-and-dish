@@ -6,28 +6,38 @@ func _initialize() -> void:
 	var failures := 0
 	if sim.balls.size()!=16:
 		failures += 1
-	for i in range(1,11):
-		var power := float(i)/10.0
-		if Physics.shot_speed(power)<=Physics.shot_speed(power-0.1):
-			failures += 1
-	if absf(Physics.shot_speed(1.0)-Physics.MAX_SPEED)>0.01:
-		failures += 1
-	for power in [0.1,0.25,0.5,1.0]:
-		sim.rack()
-		for i in range(1,16):
-			sim.balls[i].active = false
-		var start: Vector2 = sim.balls[0].pos
+	var previous_distance := 0.0
+	for power in [0.1,0.25,0.5,0.75,1.0]:
+		sim.empty_table()
 		if not sim.strike(Vector2.RIGHT,power):
 			failures += 1
-		var max_distance := 0.0
 		for tick in range(2400):
 			sim.advance(1.0/60.0)
-			max_distance = maxf(max_distance,start.distance_to(sim.balls[0].pos))
 			if not sim.moving():
 				break
-		if sim.moving() or not sim.escaped.is_empty():
+		print("POWER ",power," speed ",Physics.shot_speed(power)," path lengths ",sim.shot_distance/960.0," time ",sim.shot_time)
+		if sim.moving() or not sim.escaped.is_empty() or sim.shot_distance<=previous_distance:
 			failures += 1
-		print("POWER ",power," initial speed ",Physics.shot_speed(power)," maximum displacement ",max_distance)
+		previous_distance = sim.shot_distance
+	# Near-contact stun, screw and follow should resolve in different directions.
+	for spin_y in [-0.8,0.8]:
+		sim.empty_table()
+		sim.balls[1].active = true
+		sim.balls[1].pos = Vector2(390,372)
+		sim.balls[1].previous_pos = sim.balls[1].pos
+		sim.strike(Vector2.RIGHT,0.5,Vector2(0,spin_y))
+		var contact_x := 0.0
+		for tick in range(80):
+			sim.advance(1.0/240.0)
+			if sim.first_contact>=1:
+				contact_x = sim.balls[0].pos.x
+				break
+		for tick in range(60):
+			sim.advance(1.0/240.0)
+		var displacement: float = sim.balls[0].pos.x-contact_x
+		print("SPIN ",spin_y," after contact displacement ",displacement)
+		if contact_x==0.0 or displacement*spin_y>=0:
+			failures += 1
 	sim.rack()
 	sim.strike(Vector2.RIGHT,1.0)
 	for tick in range(2400):

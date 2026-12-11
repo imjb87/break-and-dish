@@ -10,3 +10,6 @@ Android APK builds via GitHub Actions on main. Open project.godot in Godot 4.4+ 
 
 ## 0.3
 Cached ball/shadow textures replace expensive repeated circle tessellation. Dirty rendering, render-rate fixed-step accumulator, collision early-outs and a 50 ms catch-up cap. Power bar travel equals visual handle travel; shared progressive launch curve, short forward cue stroke, finer aim. Physics tests cover power monotonicity, stopping and break contact. F3 toggles diagnostics on desktop. Miniclip's proprietary coefficients remain unknown; values are provisional.
+
+## 0.4
+Near-linear cue impulse, reduced maximum velocity, adjusted cloth and rebound parameters, cue drag direction disambiguation, absolute power bar (tap-to-shoot), premium original textured HUD and cue. Shot Lab gives an empty table; Stats shows shot power, total white-ball path in table lengths, shot duration and FPS. These are tuning instruments, not measured Miniclip reference values. The benchmark is a fixed mid-strength cue; Miniclip cue stats change force and spin.
