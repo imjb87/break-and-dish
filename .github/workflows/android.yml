@@ -1,0 +1,65 @@
+name: Android prototype
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android build tools
+        run: sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+      - name: Install Godot and export templates
+        run: |
+          set -euo pipefail
+          base=https://github.com/godotengine/godot/releases/download/4.4-stable
+          curl -fL --retry 3 "$base/Godot_v4.4-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          sudo install /tmp/godot/Godot_v4.4-stable_linux.x86_64 /usr/local/bin/godot
+          curl -fL --retry 3 "$base/Godot_v4.4-stable_export_templates.tpz" -o /tmp/templates.zip
+          unzip -q /tmp/templates.zip -d /tmp/godot-templates
+          mkdir -p "$HOME/.local/share/godot/export_templates"
+          mv /tmp/godot-templates/templates "$HOME/.local/share/godot/export_templates/4.4.stable"
+      - name: Configure debug signing
+        run: |
+          mkdir -p "$HOME/.android" "$HOME/.config/godot"
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          cat > "$HOME/.config/godot/editor_settings-4.4.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/debug_keystore = "$HOME/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+      - name: Import and smoke test
+        run: |
+          set -o pipefail
+          godot --headless --editor --import --path . 2>&1 | tee /tmp/import.log
+          if grep -E 'Parse Error|SCRIPT ERROR|Failed to load script' /tmp/import.log; then exit 1; fi
+          godot --headless --path . --quit-after 120 2>&1 | tee /tmp/runtime.log
+          if grep -E 'Parse Error|SCRIPT ERROR|Failed to load script' /tmp/runtime.log; then exit 1; fi
+      - name: Export and verify Android APK
+        run: |
+          mkdir -p build
+          godot --headless --path . --export-debug Android build/break-and-dish.apk
+          test -s build/break-and-dish.apk
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose build/break-and-dish.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: break-and-dish-android
+          path: build/break-and-dish.apk
+          if-no-files-found: error
