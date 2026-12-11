@@ -9,7 +9,7 @@ const BAULK := 400.0
 const RADIUS := 13.32
 const WHITE_RADIUS := RADIUS * 47.6 / 50.8
 const STEP := 1.0 / 240.0
-const MAX_SPEED := 1650.0
+const MAX_SPEED := 3000.0
 const ROLL_DRAG := 3.6
 const ROLL_DAMPING := 0.139
 const ROLL_RESTITUTION := 0.654
@@ -153,9 +153,15 @@ func strike(direction: Vector2, power: float, spin: Vector2 = Vector2.ZERO) -> b
 
 static func shot_speed(power: float) -> float:
 	var x := clampf(power,0.0,1.0)
-	# The fitted slow rolling tail needs a finer low-power impulse range.
-	# This exponent is provisional until reference power levels are measured.
-	return MAX_SPEED*pow(x,1.8)
+	# Screen-recording calibration: marker travel, not coloured track height.
+	# Low power remains extrapolated below the lowest usable observed pull.
+	if x <= 0.36:
+		return 580.0*pow(x/0.36,1.8)
+	if x <= 0.47:
+		return lerpf(580.0,820.0,(x-0.36)/0.11)
+	if x <= 0.77:
+		return lerpf(820.0,1700.0,(x-0.47)/0.30)
+	return lerpf(1700.0,MAX_SPEED,(x-0.77)/0.23)
 
 func render_position(ball: Ball) -> Vector2:
 	if not ball.active or not moving():
@@ -197,34 +203,46 @@ func advance(delta: float) -> void:
 		steps += 1
 
 func _step() -> void:
-	shot_time += STEP
+	var fast := false
+	for ball in balls:
+		if ball.active and ball.vel.length_squared()>1800.0*1800.0:
+			fast = true
+			break
+	if fast:
+		_integrate(STEP*0.5)
+		_integrate(STEP*0.5)
+	else:
+		_integrate(STEP)
+
+func _integrate(dt: float) -> void:
+	shot_time += dt
 	for ball in balls:
 		ball.previous_pos = ball.pos
 		if not ball.active:
 			if ball.drop>0.0:
-				ball.drop = maxf(0.0,ball.drop-STEP)
+				ball.drop = maxf(0.0,ball.drop-dt)
 				var t := 1.0-ball.drop/DROP_TIME
 				ball.pos = ball.drop_start.lerp(ball.drop_target,1.0-pow(1.0-t,3.0))
 			continue
 		if ball.vel == Vector2.ZERO and ball.roll == Vector2.ZERO:
 			continue
-		var displacement := ball.vel*STEP
+		var displacement := ball.vel*dt
 		if ball.kind == Kind.WHITE:
 			shot_distance += displacement.length()
 		ball.pos += displacement
 		var slip := ball.vel-ball.roll
 		if slip.length()>1.0:
-			var change := slip.limit_length(SLIDE*STEP)
+			var change := slip.limit_length(SLIDE*dt)
 			change = change.limit_length(slip.length()/3.5)
 			ball.vel -= change
 			ball.roll += change*2.5
 		else:
-			ball.vel = ball.vel.move_toward(Vector2.ZERO,(ROLL_DRAG+ROLL_DAMPING*ball.vel.length())*STEP)
+			ball.vel = ball.vel.move_toward(Vector2.ZERO,(ROLL_DRAG+ROLL_DAMPING*ball.vel.length())*dt)
 			ball.roll = ball.vel
-		ball.side = move_toward(ball.side,0.0,125.0*STEP)
+		ball.side = move_toward(ball.side,0.0,125.0*dt)
 		var angular := Vector3(-ball.roll.y,ball.roll.x,ball.side)/ball.radius
 		if angular.length_squared()>0.001:
-			ball.orientation = (Basis(angular.normalized(),angular.length()*STEP)*ball.orientation).orthonormalized()
+			ball.orientation = (Basis(angular.normalized(),angular.length()*dt)*ball.orientation).orthonormalized()
 		if ball.vel.length_squared()<4.0 and ball.roll.length_squared()<4.0:
 			ball.vel = Vector2.ZERO
 			ball.roll = Vector2.ZERO

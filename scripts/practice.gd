@@ -92,10 +92,10 @@ func _layout() -> void:
 	screen_size = get_viewport_rect().size
 	position = (screen_size-Vector2(1280,720))*0.5
 	side_extra = maxf(0.0,(screen_size.x-1440.0)*0.5)
-	# Official 800x370 full-screen example: power and precision control centres at ~9.5% and 90.5%.
+	# Phone reference recording: power and precision control centres at approximately 11% and 89%.
 	# Keep the wheel clear of the table surround; the return now sits below the table.
-	side_left_delta = minf(64.0,screen_size.x*0.095-position.x+8.0)
-	side_right_delta = maxf(-95.0,screen_size.x*0.905-position.x-1296.0)
+	side_left_delta = minf(64.0,screen_size.x*0.11-position.x+8.0)
+	side_right_delta = maxf(-95.0,screen_size.x*0.89-position.x-1296.0)
 	dirty = true
 
 func _process(delta: float) -> void:
@@ -510,6 +510,7 @@ func _hud() -> void:
 		draw_line(Vector2(1212+AIM_SHIFT+right_shift,y),Vector2(1246+AIM_SHIFT+right_shift,y),Color(0.04,0.07,0.11,fade),3.5,true)
 		draw_line(Vector2(1213+AIM_SHIFT+right_shift,y-2),Vector2(1245+AIM_SHIFT+right_shift,y-2),Color(0.74,0.82,0.90,fade*0.65),1.5,true)
 	var cue_rect := Rect2(51+POWER_SHIFT+left_shift,POWER_TOP+POWER_TRAVEL*power,17,390)
+	draw_texture_rect(POWER_FILL,Rect2(49+POWER_SHIFT+left_shift,POWER_TOP,22,POWER_TRAVEL),false,Color(0.63,0.63,0.63))
 	if power>0.0:
 		var fill_height := POWER_TRAVEL*power
 		draw_texture_rect_region(POWER_FILL,Rect2(49+POWER_SHIFT+left_shift,POWER_TOP,22,fill_height),Rect2(0,0,POWER_FILL.get_width(),POWER_FILL.get_height()*power))

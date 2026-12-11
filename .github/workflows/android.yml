@@ -61,6 +61,8 @@ jobs:
         run: godot --headless --path . --script res://tests/physics_test.gd
       - name: Reference shot traces
         run: godot --headless --path . --script res://tests/reference_test.gd
+      - name: Recorded launch speed regression
+        run: godot --headless --path . --script res://tests/recorded_launch_test.gd
       - name: Independent reference holdout
         run: godot --headless --path . --script res://tests/holdout_trace.gd
       - name: Pocket and control acceptance
