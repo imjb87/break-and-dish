@@ -27,4 +27,11 @@ func _capture() -> void:
 		await process_frame
 	await RenderingServer.frame_post_draw
 	var action_result := root.get_texture().get_image().save_png("user://action.png")
-	quit(0 if result==OK and spin_result==OK and action_result==OK else 1)
+	scene.drill = false
+	scene._reset()
+	root.size = Vector2i(1656,720)
+	await process_frame
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var wide_result := root.get_texture().get_image().save_png("user://wide.png")
+	quit(0 if result==OK and spin_result==OK and action_result==OK and wide_result==OK else 1)

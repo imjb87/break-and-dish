@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="216" height="1320" viewBox="1192 142 72 440"><defs>
+<radialGradient id="bg" cx="50%" cy="43%" r="70%"><stop stop-color="#293d55"/><stop offset=".60" stop-color="#1c293b"/><stop offset="1" stop-color="#080f1c"/></radialGradient>
+<linearGradient id="top" x2="0" y2="1"><stop stop-color="#30435d"/><stop offset=".45" stop-color="#172639"/><stop offset="1" stop-color="#090f1a"/></linearGradient>
+<linearGradient id="silver" x2="0" y2="1"><stop stop-color="#dbe7f0"/><stop offset=".14" stop-color="#8192a5"/><stop offset=".44" stop-color="#303e50"/><stop offset=".75" stop-color="#111c2b"/><stop offset="1" stop-color="#667d92"/></linearGradient>
+<linearGradient id="gold" x2="0" y2="1"><stop stop-color="#ffedb0"/><stop offset=".34" stop-color="#be8b36"/><stop offset=".67" stop-color="#69431c"/><stop offset="1" stop-color="#e5bd67"/></linearGradient>
+<linearGradient id="panel" x2="0" y2="1"><stop stop-color="#344c66"/><stop offset=".37" stop-color="#21344a"/><stop offset="1" stop-color="#111a2a"/></linearGradient>
+<linearGradient id="track" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#080c12"/><stop offset=".16" stop-color="#24374c"/><stop offset=".50" stop-color="#62798e"/><stop offset=".82" stop-color="#24374c"/><stop offset="1" stop-color="#080c12"/></linearGradient>
+<linearGradient id="wheel" x2="1" y2="0"><stop stop-color="#0a111a"/><stop offset=".25" stop-color="#53677a"/><stop offset=".5" stop-color="#95a8b6"/><stop offset=".75" stop-color="#53677a"/><stop offset="1" stop-color="#0a111a"/></linearGradient>
+<linearGradient id="slot" x2="0" y2="1"><stop stop-color="#050910"/><stop offset=".68" stop-color="#172331"/><stop offset="1" stop-color="#2c4157"/></linearGradient>
+<linearGradient id="avatar" x2="0" y2="1"><stop stop-color="#7193af"/><stop offset="1" stop-color="#1d3b58"/></linearGradient>
+</defs>
+<rect x="1200" y="150" width="57" height="426" rx="9" fill="#05090e"/><rect x="1201" y="147" width="55" height="426" rx="8" fill="url(#silver)"/><rect x="1205" y="151" width="47" height="418" rx="5" fill="#121c27" stroke="#151a20"/><rect x="1209" y="164" width="39" height="401" rx="4" fill="url(#wheel)"/><path d="M1211 366H1246" stroke="#efdfb4" stroke-width="1.1" opacity=".72"/>
+</svg>

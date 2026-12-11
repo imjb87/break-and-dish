@@ -7,7 +7,7 @@ const BOTTOM := 612.0
 const CENTRE := Vector2(640, 372)
 const BAULK := 400.0
 const RADIUS := 13.32
-const WHITE_RADIUS := RADIUS * 15.0 / 16.0
+const WHITE_RADIUS := RADIUS * 48.0 / 50.8
 const STEP := 1.0 / 240.0
 const MAX_SPEED := 1650.0
 const ROLL_DRAG := 3.6
@@ -25,6 +25,7 @@ enum Kind { WHITE, RED, YELLOW, BLACK }
 
 class Ball extends RefCounted:
 	var kind: int
+	var number: int
 	var pos: Vector2
 	var previous_pos: Vector2
 	var vel := Vector2.ZERO
@@ -38,12 +39,13 @@ class Ball extends RefCounted:
 	var drop_start := Vector2.ZERO
 	var drop_target := Vector2.ZERO
 
-	func _init(p: Vector2, k: int, r: float) -> void:
+	func _init(p: Vector2, k: int, r: float, n: int=0) -> void:
 		pos = p
 		previous_pos = p
 		kind = k
+		number = n
 		radius = r
-		mass = pow(r / 13.0, 3.0)
+		mass = 98.0/119.0 if k==Kind.WHITE else 1.0
 
 var balls: Array[Ball] = []
 var pockets := PackedVector2Array([
@@ -60,6 +62,7 @@ var shot_time := 0.0
 var last_power := 0.0
 var white_rail_hits := 0
 var pocketed_balls: Array[int] = []
+var pocketed_numbers: Array[int] = []
 
 func _init() -> void:
 	for y in [TOP, BOTTOM]:
@@ -90,6 +93,7 @@ func empty_table() -> void:
 func rack() -> void:
 	balls.clear()
 	pocketed_balls.clear()
+	pocketed_numbers.clear()
 	balls.append(Ball.new(Vector2(340,372), Kind.WHITE, WHITE_RADIUS))
 	# Provisional rack pattern; official arrangement to be verified with rules.
 	var pattern := [Kind.RED, Kind.YELLOW, Kind.RED,
@@ -97,12 +101,25 @@ func rack() -> void:
 		Kind.YELLOW, Kind.RED, Kind.YELLOW, Kind.RED,
 		Kind.RED, Kind.YELLOW, Kind.RED, Kind.YELLOW, Kind.YELLOW]
 	var index := 0
+	var red_number := 1
+	var yellow_number := 9
 	var spacing := RADIUS * 2.0 + 0.05
 	var apex := 880.0 - sqrt(3.0) * spacing
 	for row in range(5):
 		for col in range(row+1):
 			var p := Vector2(apex + row*spacing*sqrt(3.0)/2.0, 372.0+(col-row/2.0)*spacing)
-			balls.append(Ball.new(p,pattern[index],RADIUS))
+			var kind: int = pattern[index]
+			var number := 8
+			if kind==Kind.RED:
+				number = red_number
+				red_number += 1
+			elif kind==Kind.YELLOW:
+				number = yellow_number
+				yellow_number += 1
+			var ball := Ball.new(p,kind,RADIUS,number)
+			# Initial markings are scattered, just like a physical rack.
+			ball.orientation = Basis.from_euler(Vector3(index*0.37,index*0.91,index*0.61))
+			balls.append(ball)
 			index += 1
 	accumulator = 0.0
 	_clear_shot()
@@ -245,6 +262,7 @@ func _capture(ball: Ball) -> void:
 			potted.append(ball.kind)
 			if ball.kind != Kind.WHITE:
 				pocketed_balls.append(ball.kind)
+				pocketed_numbers.append(ball.number)
 			return
 	# Escape guard: record separately, not as a pot.
 	if not Rect2(LEFT-45,TOP-45,RIGHT-LEFT+90,BOTTOM-TOP+90).has_point(ball.pos):
