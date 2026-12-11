@@ -18,4 +18,13 @@ func _capture() -> void:
 	await RenderingServer.frame_post_draw
 	var spin_image := root.get_texture().get_image()
 	var spin_result := spin_image.save_png("user://spin.png")
-	quit(0 if result==OK and spin_result==OK else 1)
+	scene.spin_open = false
+	scene.drill = true
+	scene._reset()
+	scene.show_diagnostics = true
+	scene.sim.strike(Vector2.DOWN,1.0)
+	for i in range(120):
+		await process_frame
+	await RenderingServer.frame_post_draw
+	var action_result := root.get_texture().get_image().save_png("user://action.png")
+	quit(0 if result==OK and spin_result==OK and action_result==OK else 1)

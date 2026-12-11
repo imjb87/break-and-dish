@@ -16,6 +16,8 @@ const TABLE_TEXTURE = preload("res://assets/table.svg")
 const UI_TEXTURE = preload("res://assets/hud.svg")
 const CUE_TEXTURE = preload("res://assets/cue.svg")
 const HANDLE_TEXTURE = preload("res://assets/power_handle.svg")
+const SPIN_TEXTURE = preload("res://assets/spin_ball.svg")
+const POWER_CUE = preload("res://assets/power_cue.svg")
 const CUE_LENGTH := 350.0
 const BALL_TEXTURES = [preload("res://assets/ball_white.svg"),preload("res://assets/ball_red.svg"),preload("res://assets/ball_yellow.svg"),preload("res://assets/ball_black.svg")]
 const BALL_SHADOW = preload("res://assets/ball_shadow.svg")
@@ -305,12 +307,12 @@ func _draw() -> void:
 func _draw_return() -> void:
 	draw_texture_rect(RETURN_TEXTURE,Rect2(1158,133,78,489),false)
 	for i in range(return_progress.size()):
-		var dest_y := 596.0-i*26.0
+		var dest_y := 594.0-i*27.0
 		var t := return_progress[i]
-		var location := Vector2(1163,149).lerp(Vector2(1211,149),minf(1.0,t*4.0))
+		var location := Vector2(1163,161).lerp(Vector2(1211,176),minf(1.0,t*4.0))
 		if t>0.25:
-			location = Vector2(1211,149).lerp(Vector2(1211,dest_y),(t-0.25)/0.75)
-		_ball(location,10.5,sim.pocketed_balls[i])
+			location = Vector2(1211,176).lerp(Vector2(1211,dest_y),(t-0.25)/0.75)
+		_ball(location,11.5,sim.pocketed_balls[i])
 
 func _table() -> void:
 	draw_texture_rect(TABLE_TEXTURE,Rect2(0,0,1280,720),false)
@@ -350,9 +352,8 @@ func _spin_overlay() -> void:
 	draw_rect(Rect2(-position,screen_size),Color(0.01,0.02,0.035,0.76))
 	var size := Vector2.ONE*SPIN_RADIUS*2.0
 	draw_texture_rect(BALL_SHADOW,Rect2(SPIN_CENTER-size*0.58+Vector2(5,12),size*1.16),false)
-	draw_texture_rect(BALL_TEXTURES[Physics.Kind.WHITE],Rect2(SPIN_CENTER-size*0.5,size),false)
+	draw_texture_rect(SPIN_TEXTURE,Rect2(SPIN_CENTER-size*0.5,size),false)
 	draw_arc(SPIN_CENTER+spin*SPIN_RADIUS,31,0,TAU,80,Color("#ef2335"),9,true)
-	_center_label(Vector2(640,70),"CUE SPIN",24,Color("#ffffff"))
 
 func _aim() -> void:
 	var origin: Vector2 = sim.balls[0].pos
@@ -392,8 +393,8 @@ func _center_label(p: Vector2,s: String,size: int,color: Color=TEXT) -> void:
 func _hud() -> void:
 	_label(Vector2(130,29),"YOU",19)
 	_label(Vector2(804,29),"PRACTICE",19)
-	_center_label(Vector2(640,30),"BREAK & DISH",22,Color("#f5e4ba"))
-	_center_label(Vector2(640,56),"FREE PLAY",15,Color("#b8c9dc"))
+	_center_label(Vector2(612,30),"BREAK & DISH",19,Color("#f5e4ba"))
+	_center_label(Vector2(612,56),"FREE PLAY",15,Color("#b8c9dc"))
 	_ball(SPIN_RECT.get_center(),23,Physics.Kind.WHITE)
 	draw_arc(SPIN_RECT.get_center()+spin*22,4.5,0,TAU,24,Color("#dd2638"),2.4,true)
 	# The static shell and controls are textured once; only moving parts are drawn here.
@@ -402,15 +403,13 @@ func _hud() -> void:
 		var fade := clampf(minf(y-171.0,561.0-y)/48.0,0.0,1.0)
 		draw_line(Vector2(1212+AIM_SHIFT,y),Vector2(1246+AIM_SHIFT,y),Color(0.04,0.07,0.11,fade),3.5,true)
 		draw_line(Vector2(1213+AIM_SHIFT,y-2),Vector2(1245+AIM_SHIFT,y-2),Color(0.74,0.82,0.90,fade*0.65),1.5,true)
-	if power>0.0:
-		var height := POWER_TRAVEL*power
-		draw_rect(Rect2(48+POWER_SHIFT,POWER_TOP,23,height),Color("#f5ad36"))
-		draw_rect(Rect2(48+POWER_SHIFT,POWER_TOP,5,height),Color("#ffe6a0"))
-		for i in range(1,10):
-			var y := POWER_TOP+i*39.0
-			if y<POWER_TOP+height:
-				draw_line(Vector2(48+POWER_SHIFT,y),Vector2(71+POWER_SHIFT,y),Color(0.15,0.09,0.03,0.65),1.0,true)
-	draw_texture_rect(HANDLE_TEXTURE,Rect2(29+POWER_SHIFT,POWER_TOP-13+POWER_TRAVEL*power,61,26),false)
+	var cue_rect := Rect2(51+POWER_SHIFT,POWER_TOP+POWER_TRAVEL*power,17,390)
+	# Crop the moving miniature cue to the recessed channel.
+	var visible_height := maxf(0.0,POWER_TOP+POWER_TRAVEL-cue_rect.position.y)
+	if visible_height>0.0:
+		var portion := visible_height/cue_rect.size.y
+		draw_texture_rect_region(POWER_CUE,Rect2(cue_rect.position,Vector2(cue_rect.size.x,visible_height)),Rect2(0,0,POWER_CUE.get_width(),POWER_CUE.get_height()*portion))
+
 	_center_label(Vector2(60+POWER_SHIFT,604),"%d%%" % roundi(power*100.0) if power>0.0 else "POWER",15,Color("#dfd5bd"))
 	_center_label(Vector2(1228+AIM_SHIFT,604),"AIM",15,Color("#c1d0dd"))
 	_center_label(Vector2(1195,51),"RESET",18)
