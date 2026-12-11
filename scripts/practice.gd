@@ -84,6 +84,9 @@ func _begin(id: int,p: Vector2) -> void:
 		power = 0.0
 	elif FINE_RECT.has_point(p) and not placing:
 		gesture = "fine"
+	elif not placing and _cue_hit(p):
+		gesture = "cue"
+		power = 0.0
 	elif AIM_RECT.has_point(p) and not placing:
 		gesture = "aim"
 	else:
@@ -101,6 +104,8 @@ func _drag(id: int,p: Vector2) -> void:
 		wheel_offset = fposmod(wheel_offset+p.y-previous.y,24.0)
 	elif gesture == "power":
 		power = clampf((p.y-anchor.y)/265.0,0.0,1.0)
+	elif gesture == "cue":
+		power = clampf((anchor-p).dot(Vector2.from_angle(angle))/105.0,0.0,1.0)
 	elif gesture == "aim":
 		var origin: Vector2 = sim.balls[0].pos
 		var before := previous-origin
@@ -121,7 +126,7 @@ func _end(id: int,p: Vector2,cancelled: bool) -> void:
 		return
 	if not cancelled:
 		_drag(id,p)
-		if gesture == "power" and power>0.025:
+		if (gesture == "power" or gesture == "cue") and power>0.025:
 			if sim.strike(Vector2.from_angle(angle),power,spin):
 				spin = Vector2.ZERO
 		elif gesture == "aim" and travelled<9:
@@ -133,6 +138,13 @@ func _end(id: int,p: Vector2,cancelled: bool) -> void:
 	pointer = -2
 	power = 0.0
 	gesture = ""
+
+func _cue_hit(p: Vector2) -> bool:
+	var dir := Vector2.from_angle(angle)
+	var tip: Vector2 = sim.balls[0].pos-dir*(Physics.WHITE_RADIUS+6.0)
+	var butt := tip-dir*260.0
+	var nearest := Geometry2D.get_closest_point_to_segment(p,tip,butt)
+	return p.distance_squared_to(nearest)<=24.0*24.0
 
 func _set_spin(p: Vector2) -> void:
 	var offset := p-SPIN_CENTER
@@ -181,7 +193,7 @@ func _draw() -> void:
 	elif sim.moving():
 		_label(Vector2(545,690),"Shot in progress",20,MUTED)
 	else:
-		_label(Vector2(380,690),"Drag to aim  •  Pull power down to shoot",20,MUTED)
+		_label(Vector2(330,690),"Drag to aim  •  Pull cue or power bar to shoot",20,MUTED)
 	if spin_open:
 		_spin_overlay()
 
