@@ -18,7 +18,13 @@ jobs:
       - name: Obtain public manufacturer reference animations
         run: |
           mkdir -p /tmp/reference
-          for id in 41975216546321 41975216548625 41975201179665; do
+          for id in 41975216546321 41975216548625 41975201179665 41975201180817; do
             curl -fL --max-time 25 "https://support.miniclip.com/hc/article_attachments/$id" -o "/tmp/reference/$id.gif" || true
           done
           python tools/reference_motion.py /tmp/reference
+          python tools/reference_contact_sheet.py /tmp/reference /tmp/sheets
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reference-contact-sheets
+          path: /tmp/sheets/*.jpg
+          if-no-files-found: error
