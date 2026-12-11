@@ -61,6 +61,7 @@ var shot_distance := 0.0
 var shot_time := 0.0
 var last_power := 0.0
 var white_rail_hits := 0
+var oblique_rail_loss := true
 var pocketed_balls: Array[int] = []
 var pocketed_numbers: Array[int] = []
 
@@ -330,6 +331,14 @@ func _cushions(ball: Ball) -> void:
 				white_rail_hits += 1
 			var rolling := (ball.vel-ball.roll).length_squared()<=9.0
 			var restitution := ROLL_RESTITUTION if rolling else RAIL_RESTITUTION
+			# Empirical oblique cushion loss from the recorded rebound sequence.
+			# Preserve the established head-on restitution and smoothly blend for angled impacts.
+			if rolling and oblique_rail_loss:
+				var tangent := n.orthogonal()
+				var tangent_speed := ball.vel.dot(tangent)
+				var weight := clampf(absf(tangent_speed)/maxf(1.0,absf(speed))*8.0,0.0,1.0)
+				restitution = lerpf(ROLL_RESTITUTION,0.55,weight)
+				ball.vel -= tangent*tangent_speed*0.20*weight
 			ball.vel -= n*(1.0+restitution)*speed
 			if rolling:
 				ball.roll = ball.vel

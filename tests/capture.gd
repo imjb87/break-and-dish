@@ -12,6 +12,7 @@ func _capture() -> void:
 	var image := root.get_texture().get_image()
 	var result := image.save_png("user://practice.png")
 	scene.spin_open = true
+	scene.spin_tween = 1.0
 	scene.dirty = true
 	await process_frame
 	await process_frame
@@ -29,7 +30,8 @@ func _capture() -> void:
 	var action_result := root.get_texture().get_image().save_png("user://action.png")
 	scene.drill = false
 	scene._reset()
-	root.size = Vector2i(1656,720)
+	scene.show_diagnostics = false
+	root.size = Vector2i(1607,720)
 	await process_frame
 	await process_frame
 	await RenderingServer.frame_post_draw

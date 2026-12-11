@@ -94,7 +94,7 @@ func _layout() -> void:
 	side_extra = maxf(0.0,(screen_size.x-1440.0)*0.5)
 	# Phone reference recording: power and precision control centres at approximately 11% and 89%.
 	# Keep the wheel clear of the table surround; the return now sits below the table.
-	side_left_delta = minf(64.0,screen_size.x*0.11-position.x+8.0)
+	side_left_delta = minf(86.0,screen_size.x*0.11-position.x+8.0)
 	side_right_delta = maxf(-95.0,screen_size.x*0.89-position.x-1296.0)
 	dirty = true
 
@@ -286,6 +286,9 @@ func _set_spin(p: Vector2) -> void:
 		spin = (offset/SPIN_RADIUS).limit_length(0.87)
 
 func _reset() -> void:
+	controls_slide = 0.0
+	spin_tween = 0.0
+	dirty = true
 	return_progress.clear()
 	if drill:
 		sim.empty_table()
