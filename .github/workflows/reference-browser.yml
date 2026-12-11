@@ -1,0 +1,28 @@
+name: Controlled reference access
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/reference_browser.mjs'
+      - '.github/workflows/reference-browser.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install browser test tooling
+        run: npm install --no-save --package-lock=false playwright
+      - name: Inspect public reference practice interface
+        run: |
+          mkdir -p /tmp/reference-browser
+          node tools/reference_browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reference-browser
+          path: /tmp/reference-browser
+          if-no-files-found: error
