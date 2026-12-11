@@ -3,6 +3,11 @@ const Physics = preload("res://scripts/pool_physics.gd")
 const POWER_RECT := Rect2(20,150,84,460)
 const RESET_RECT := Rect2(1130,20,130,48)
 const AIM_RECT := Rect2(115,80,1050,575)
+const FINE_RECT := Rect2(1180,145,88,460)
+const SPIN_RECT := Rect2(1050,12,65,64)
+const SPIN_CENTER := Vector2(640,360)
+const SPIN_RADIUS := 125.0
+const TABLE_TEXTURE = preload("res://assets/table.svg")
 const TEXT := Color("#edf3f6")
 const MUTED := Color("#9bafb9")
 var sim := Physics.new()
@@ -14,6 +19,9 @@ var anchor := Vector2.ZERO
 var previous := Vector2.ZERO
 var travelled := 0.0
 var placing := false
+var spin := Vector2.ZERO
+var spin_open := false
+var wheel_offset := 0.0
 var font: Font
 
 func _ready() -> void:
@@ -57,6 +65,14 @@ func _begin(id: int,p: Vector2) -> void:
 		return
 	if sim.moving():
 		return
+	if spin_open:
+		pointer = id
+		gesture = "spin"
+		_set_spin(p)
+		return
+	if SPIN_RECT.has_point(p) and not placing:
+		spin_open = true
+		return
 	pointer = id
 	anchor = p
 	previous = p
@@ -66,6 +82,8 @@ func _begin(id: int,p: Vector2) -> void:
 	elif POWER_RECT.has_point(p) and not placing:
 		gesture = "power"
 		power = 0.0
+	elif FINE_RECT.has_point(p) and not placing:
+		gesture = "fine"
 	elif AIM_RECT.has_point(p) and not placing:
 		gesture = "aim"
 	else:
@@ -74,24 +92,38 @@ func _begin(id: int,p: Vector2) -> void:
 func _drag(id: int,p: Vector2) -> void:
 	if pointer != id:
 		return
+	if gesture == "spin":
+		_set_spin(p)
+		return
 	travelled += p.distance_to(previous)
-	if gesture == "power":
+	if gesture == "fine":
+		angle += (p.y-previous.y)*0.00085
+		wheel_offset = fposmod(wheel_offset+p.y-previous.y,24.0)
+	elif gesture == "power":
 		power = clampf((p.y-anchor.y)/265.0,0.0,1.0)
 	elif gesture == "aim":
 		var origin: Vector2 = sim.balls[0].pos
 		var before := previous-origin
 		var after := p-origin
 		if before.length()>18.0 and after.length()>18.0:
-			angle += before.angle_to(after)
+			angle += before.angle_to(after)*0.82
 	previous = p
 
 func _end(id: int,p: Vector2,cancelled: bool) -> void:
 	if pointer != id:
 		return
+	if gesture == "spin":
+		if not cancelled:
+			_set_spin(p)
+		spin_open = false
+		pointer = -2
+		gesture = ""
+		return
 	if not cancelled:
 		_drag(id,p)
 		if gesture == "power" and power>0.025:
-			sim.strike(Vector2.from_angle(angle),power)
+			if sim.strike(Vector2.from_angle(angle),power,spin):
+				spin = Vector2.ZERO
 		elif gesture == "aim" and travelled<9:
 			var offset: Vector2 = p-sim.balls[0].pos
 			if offset.length()>15:
@@ -102,8 +134,15 @@ func _end(id: int,p: Vector2,cancelled: bool) -> void:
 	power = 0.0
 	gesture = ""
 
+func _set_spin(p: Vector2) -> void:
+	var offset := p-SPIN_CENTER
+	if offset.length()<=SPIN_RADIUS*1.25:
+		spin = (offset/SPIN_RADIUS).limit_length(0.87)
+
 func _reset() -> void:
 	sim.rack()
+	spin = Vector2.ZERO
+	spin_open = false
 	angle = 0.0
 	power = 0.0
 	placing = false
@@ -130,7 +169,10 @@ func _draw() -> void:
 		_aim()
 	for ball in sim.balls:
 		if ball.active:
-			_ball(ball.pos,ball.radius,ball.kind)
+			_ball(ball.pos,ball.radius,ball.kind,ball.orientation)
+		elif ball.drop>0.0:
+			var fraction := ball.drop/Physics.DROP_TIME
+			_ball(ball.pos,ball.radius*sqrt(fraction),ball.kind,ball.orientation,fraction)
 	_hud()
 	if placing:
 		_label(Vector2(430,690),"Scratch — tap to place the white",22)
@@ -140,47 +182,60 @@ func _draw() -> void:
 		_label(Vector2(545,690),"Shot in progress",20,MUTED)
 	else:
 		_label(Vector2(380,690),"Drag to aim  •  Pull power down to shoot",20,MUTED)
+	if spin_open:
+		_spin_overlay()
 
 func _table() -> void:
-	_panel(Rect2(119,92,1042,565),Color("#080d12"),32)
-	_panel(Rect2(119,82,1042,564),Color("#39434c"),30,Color("#79838b"))
-	_panel(Rect2(129,92,1022,544),Color("#171f27"),24,Color("#52606a"))
-	draw_rect(Rect2(151,122,978,500),Color("#227c88"))
-	for i in range(12):
-		draw_rect(Rect2(160+i*3,132+i*3,960-i*6,480-i*6),Color(0.025,0.12,0.15,0.012),false,3)
-	draw_line(Vector2(Physics.BAULK,133),Vector2(Physics.BAULK,611),Color(0.9,1,1,0.6),1.4,true)
-	draw_circle(Vector2(880,372),2.2,Color(0.9,1,1,0.75))
-	for rail in sim.rails:
-		var mid: Vector2 = (rail[0]+rail[1])*0.5
-		var direction: Vector2 = (rail[1]-rail[0]).normalized()
-		var outward := direction.orthogonal()
-		if outward.dot(mid-Physics.CENTRE)<0:
-			outward = -outward
-		draw_colored_polygon(PackedVector2Array([rail[0],rail[1],rail[1]+outward*16,rail[0]+outward*16]),Color("#195361"))
-		draw_line(rail[0],rail[1],Color("#4697a1"),2,true)
-	for pocket in sim.pockets:
-		draw_circle(pocket,26,Color("#68717a"))
-		draw_circle(pocket,23,Color("#141b22"))
-		draw_circle(pocket+Vector2(0,2),19,Color("#05090d"))
-	for x in [280,400,520,760,880,1000]:
-		for y in [103,631]:
-			draw_circle(Vector2(x,y),2.5,Color("#b9c3c8"))
+	draw_texture_rect(TABLE_TEXTURE,Rect2(0,0,1280,720),false)
 
-func _ball(p: Vector2,r: float,kind: int) -> void:
-	var base := Color("#e4e2d9")
+func _ball(p: Vector2,r: float,kind: int,rotation: Basis=Basis.IDENTITY,opacity: float=1.0) -> void:
+	var base := Color("#efe9d4")
 	match kind:
-		Physics.Kind.RED: base = Color("#dc3438")
-		Physics.Kind.YELLOW: base = Color("#f1c42f")
-		Physics.Kind.BLACK: base = Color("#24272c")
-	draw_circle(p+Vector2(2.5,3),r+1,Color(0,0,0,0.24))
-	draw_circle(p,r,base.darkened(0.45),true,-1,true)
-	for i in range(12):
-		var t := float(i)/12.0
-		draw_circle(p-Vector2(2,2.5)*t,r*(1-t*0.89),base.lerp(Color.WHITE,t*0.26),true,-1,true)
-	draw_circle(p-Vector2(r*0.32,r*0.38),r*0.18,Color(1,1,1,0.75))
-	if kind == Physics.Kind.BLACK:
-		draw_circle(p,r*0.46,Color("#eeeae2"))
-		_label(p+Vector2(-3.5,4),"8",11,Color("#11151b"))
+		Physics.Kind.RED: base = Color("#ce1827")
+		Physics.Kind.YELLOW: base = Color("#ffca12")
+		Physics.Kind.BLACK: base = Color("#22262a")
+	draw_circle(p+Vector2(r*0.18,r*0.24),r*1.03,Color(0,0,0,0.30*opacity),true,-1,true)
+	draw_circle(p,r,Color(base.darkened(0.65),opacity),true,-1,true)
+	for i in range(28):
+		var t := float(i)/28.0
+		var tone := base.darkened(0.25*(1.0-t)).lerp(Color.WHITE,t*t*0.42)
+		draw_circle(p-Vector2(0.21,0.25)*r*t,r*(0.985-t*0.88),Color(tone,opacity),true,-1,true)
+	if kind == Physics.Kind.WHITE:
+		for normal in [Vector3.RIGHT,Vector3.LEFT,Vector3.UP,Vector3.DOWN,Vector3.FORWARD,Vector3.BACK]:
+			_mark(p,r,rotation*normal,Color(0.05,0.20,0.53,opacity),0.17)
+	elif kind == Physics.Kind.BLACK:
+		for normal in [Vector3.BACK,Vector3.FORWARD]:
+			var n: Vector3 = rotation*normal
+			_mark(p,r,n,Color(0.95,0.94,0.87,opacity),0.43)
+			if n.z>0.66 and r>7:
+				var centre := p+Vector2(n.x,n.y)*r
+				_label(centre+Vector2(-r*0.22,r*0.24),"8",maxi(8,roundi(r*0.76)),Color(0.03,0.04,0.05,opacity))
+	draw_circle(p+Vector2(-0.34,-0.40)*r,r*0.15,Color(1,1,1,0.88*opacity),true,-1,true)
+	draw_circle(p+Vector2(0.22,-0.44)*r,r*0.07,Color(1,1,1,0.5*opacity),true,-1,true)
+
+func _mark(p: Vector2,r: float,n: Vector3,color: Color,ratio: float) -> void:
+	if n.z<ratio:
+		return
+	var centre := p+Vector2(n.x,n.y)*r
+	var along := Vector2(n.x,n.y).normalized()
+	if along.is_zero_approx():
+		along = Vector2.RIGHT
+	var across := along.orthogonal()
+	var points := PackedVector2Array()
+	for i in range(32):
+		var a := TAU*i/32.0
+		points.append(centre+(along*cos(a)*n.z+across*sin(a))*r*ratio)
+	draw_colored_polygon(points,color)
+
+func _spin_overlay() -> void:
+	draw_rect(Rect2(0,0,1280,720),Color(0.02,0.04,0.07,0.77))
+	_panel(Rect2(443,158,394,405),Color("#182633"),24,Color("#7b90a4"))
+	_label(Vector2(552,200),"CUE BALL SPIN",25)
+	_ball(SPIN_CENTER,SPIN_RADIUS,Physics.Kind.WHITE)
+	draw_line(SPIN_CENTER-Vector2(100,0),SPIN_CENTER+Vector2(100,0),Color(0.2,0.25,0.3,0.4),1.5,true)
+	draw_line(SPIN_CENTER-Vector2(0,100),SPIN_CENTER+Vector2(0,100),Color(0.2,0.25,0.3,0.4),1.5,true)
+	draw_arc(SPIN_CENTER+spin*SPIN_RADIUS,13,0,TAU,40,Color("#df303e"),4,true)
+	_label(Vector2(490,530),"Drag the marker • Release to confirm",18,MUTED)
 
 func _aim() -> void:
 	var origin: Vector2 = sim.balls[0].pos
@@ -188,11 +243,15 @@ func _aim() -> void:
 	var trace: Dictionary = sim.trace(dir)
 	var target: Vector2 = trace["point"]
 	_dashed(origin+dir*Physics.WHITE_RADIUS,target)
-	draw_arc(target,Physics.WHITE_RADIUS,0,TAU,48,Color(1,1,1,0.6),1.5,true)
+	draw_arc(target,Physics.WHITE_RADIUS,0,TAU,64,Color("#112126"),5,true)
+	draw_arc(target,Physics.WHITE_RADIUS,0,TAU,64,Color(1,1,1,0.94),2,true)
 	if trace["ball"]>=0:
 		var hit: Vector2 = sim.balls[trace["ball"]].pos
 		var outgoing := (hit-target).normalized()
-		_dashed(hit+outgoing*Physics.RADIUS,hit+outgoing*85)
+		_dashed(hit+outgoing*Physics.RADIUS,hit+outgoing*100)
+		var tangent := dir-outgoing*dir.dot(outgoing)
+		if tangent.length()>0.03:
+			_dashed(target,target+tangent.normalized()*65)
 	var tip := origin-dir*(Physics.WHITE_RADIUS+6+power*75)
 	var butt := tip-dir*260
 	var cross := dir.orthogonal()
@@ -201,18 +260,33 @@ func _aim() -> void:
 	draw_line(tip,tip-dir*5,Color("#8ac6d3"),4,true)
 
 func _dashed(a: Vector2,b: Vector2) -> void:
-	var length := a.distance_to(b)
-	var direction := (b-a).normalized()
-	for i in range(0,ceili(length),12):
-		draw_line(a+direction*i,a+direction*minf(i+6,length),Color(1,1,1,0.64),1.5,true)
+	if a.distance_squared_to(b)<1.0:
+		return
+	draw_line(a,b,Color(0.03,0.08,0.1,0.94),5,true)
+	draw_line(a,b,Color(1,1,1,0.92),2.2,true)
 
 func _hud() -> void:
-	_label(Vector2(30,45),"BREAK & DISH",26)
-	_label(Vector2(520,43),"PRACTICE",25,MUTED)
+	_panel(Rect2(0,0,1280,80),Color("#14202e"),0)
+	_panel(Rect2(112,9,390,61),Color("#23384d"),9,Color("#4c7293"))
+	_panel(Rect2(778,9,265,61),Color("#202c3d"),9,Color("#425269"))
+	_label(Vector2(126,32),"YOU",20)
+	_label(Vector2(791,31),"PRACTICE",20)
+	_label(Vector2(520,30),"BREAK & DISH",23)
+	_label(Vector2(574,58),"FREE PLAY",17,MUTED)
+	_panel(SPIN_RECT,Color("#293b50"),10,Color("#647b91"))
+	_ball(SPIN_RECT.get_center(),24,Physics.Kind.WHITE)
+	draw_arc(SPIN_RECT.get_center()+spin*23,4.5,0,TAU,24,Color("#d62b3b"),2,true)
+	_panel(Rect2(1205,167,40,410),Color("#142230"),12,Color("#688093"))
+	for i in range(17):
+		var y := 175.0+fposmod(i*24.0+wheel_offset,392.0)
+		draw_line(Vector2(1210,y),Vector2(1240,y),Color("#7d8e9d"),2,true)
+	_label(Vector2(1191,605),"AIM",18,MUTED)
 	_panel(RESET_RECT,Color("#263746"),10,Color("#4b6270"))
 	_label(Vector2(1151,51),"Reset",22)
 	_panel(Rect2(43,166,36,410),Color("#263746"),14)
 	draw_rect(Rect2(49,172+398*(1-power),24,398*power),Color("#e5ba67"))
+	for i in range(1,10):
+		draw_line(Vector2(49,172+i*39.8),Vector2(73,172+i*39.8),Color(0.06,0.10,0.15,0.55),1.0,true)
 	_panel(Rect2(31,165+398*power,60,18),Color("#dce6ed"),7)
 	_label(Vector2(24,608),"POWER",17,MUTED)
 	var reds := 0
@@ -224,10 +298,10 @@ func _hud() -> void:
 			yellows += 1
 	for i in range(7):
 		if i<reds:
-			_ball(Vector2(280+i*24,39),9,Physics.Kind.RED)
+			_ball(Vector2(149+i*24,52),9,Physics.Kind.RED)
 		else:
-			draw_circle(Vector2(280+i*24,39),9,Color("#313c45"))
+			draw_circle(Vector2(149+i*24,52),9,Color("#313c45"))
 		if i<yellows:
-			_ball(Vector2(870+i*24,39),9,Physics.Kind.YELLOW)
+			_ball(Vector2(806+i*24,53),9,Physics.Kind.YELLOW)
 		else:
-			draw_circle(Vector2(870+i*24,39),9,Color("#313c45"))
+			draw_circle(Vector2(806+i*24,53),9,Color("#313c45"))

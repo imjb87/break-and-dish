@@ -6,13 +6,15 @@ const TOP := 132.0
 const BOTTOM := 612.0
 const CENTRE := Vector2(640, 372)
 const BAULK := 400.0
-const RADIUS := 13.0
+const RADIUS := 13.32
 const WHITE_RADIUS := RADIUS * 15.0 / 16.0
 const STEP := 1.0 / 240.0
-const MAX_SPEED := 1500.0
-const DECEL := 115.0
-const BALL_RESTITUTION := 0.96
-const RAIL_RESTITUTION := 0.78
+const MAX_SPEED := 1820.0
+const DECEL := 165.0
+const SLIDE := 490.0
+const DROP_TIME := 0.23
+const BALL_RESTITUTION := 0.97
+const RAIL_RESTITUTION := 0.82
 const CAPTURE := 19.0
 
 enum Kind { WHITE, RED, YELLOW, BLACK }
@@ -24,6 +26,12 @@ class Ball extends RefCounted:
 	var radius: float
 	var mass: float
 	var active := true
+	var roll := Vector2.ZERO
+	var side := 0.0
+	var orientation := Basis.IDENTITY
+	var drop := 0.0
+	var drop_start := Vector2.ZERO
+	var drop_target := Vector2.ZERO
 
 	func _init(p: Vector2, k: int, r: float) -> void:
 		pos = p
@@ -88,15 +96,18 @@ func _clear_shot() -> void:
 
 func moving() -> bool:
 	for ball in balls:
-		if ball.active and ball.vel != Vector2.ZERO:
+		if (ball.active and (ball.vel.length_squared()>0.0 or ball.roll.length_squared()>0.0)) or ball.drop>0.0:
 			return true
 	return false
 
-func strike(direction: Vector2, power: float) -> bool:
+func strike(direction: Vector2, power: float, spin: Vector2 = Vector2.ZERO) -> bool:
 	if moving() or not balls[0].active or direction.is_zero_approx() or power <= 0:
 		return false
 	_clear_shot()
-	balls[0].vel = direction.normalized()*MAX_SPEED*clampf(power,0.0,1.0)
+	var speed := MAX_SPEED * pow(clampf(power,0.0,1.0),1.22)
+	balls[0].vel = direction.normalized()*speed
+	balls[0].roll = direction.normalized()*speed*(-spin.y*1.65)
+	balls[0].side = spin.x*speed*0.85
 	return true
 
 func can_place_white(p: Vector2) -> bool:
@@ -115,6 +126,9 @@ func place_white(p: Vector2) -> bool:
 		return false
 	balls[0].pos = p
 	balls[0].vel = Vector2.ZERO
+	balls[0].roll = Vector2.ZERO
+	balls[0].side = 0.0
+	balls[0].drop = 0.0
 	balls[0].active = true
 	return true
 
@@ -130,11 +144,30 @@ func advance(delta: float) -> void:
 func _step() -> void:
 	for ball in balls:
 		if not ball.active:
+			if ball.drop>0.0:
+				ball.drop = maxf(0.0,ball.drop-STEP)
+				var t := 1.0-ball.drop/DROP_TIME
+				ball.pos = ball.drop_start.lerp(ball.drop_target,1.0-pow(1.0-t,3.0))
 			continue
-		ball.pos += ball.vel*STEP
-		ball.vel = ball.vel.move_toward(Vector2.ZERO, DECEL*STEP)
-		if ball.vel.length_squared() < 4.0:
+		var displacement := ball.vel*STEP
+		ball.pos += displacement
+		var slip := ball.vel-ball.roll
+		if slip.length()>1.0:
+			var change := slip.limit_length(SLIDE*STEP)
+			change = change.limit_length(slip.length()/3.5)
+			ball.vel -= change
+			ball.roll += change*2.5
+		else:
+			ball.vel = ball.vel.move_toward(Vector2.ZERO,DECEL*STEP)
+			ball.roll = ball.vel
+		ball.side = move_toward(ball.side,0.0,125.0*STEP)
+		var angular := Vector3(ball.roll.y,-ball.roll.x,ball.side)/ball.radius
+		if angular.length_squared()>0.001:
+			ball.orientation = (Basis(angular.normalized(),angular.length()*STEP)*ball.orientation).orthonormalized()
+		if ball.vel.length_squared()<4.0 and ball.roll.length_squared()<4.0:
 			ball.vel = Vector2.ZERO
+			ball.roll = Vector2.ZERO
+			ball.side = 0.0
 		_capture(ball)
 	for iteration in range(3):
 		for i in range(balls.size()):
@@ -152,7 +185,12 @@ func _capture(ball: Ball) -> void:
 	for pocket in pockets:
 		if ball.pos.distance_squared_to(pocket) <= CAPTURE*CAPTURE:
 			ball.active = false
+			ball.drop = DROP_TIME
+			ball.drop_start = ball.pos
+			ball.drop_target = pocket
 			ball.vel = Vector2.ZERO
+			ball.roll = Vector2.ZERO
+			ball.side = 0.0
 			potted.append(ball.kind)
 			return
 	# Escape guard: record separately, not as a pot.
@@ -196,6 +234,8 @@ func _cushions(ball: Ball) -> void:
 		var speed := ball.vel.dot(n)
 		if speed < 0:
 			ball.vel -= n*(1.0+RAIL_RESTITUTION)*speed
+			ball.vel += n.orthogonal()*clampf(ball.side*0.22,-absf(speed)*0.35,absf(speed)*0.35)
+			ball.side *= 0.55
 			if first_contact != -1:
 				cushion_after_contact = true
 

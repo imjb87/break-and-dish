@@ -1,8 +1,9 @@
 # Break & Dish
 
-Mobile English 8-ball in Godot 4. Gameplay reference: Miniclip-style aiming, power, spin, ball movement and presentation. English equipment: Rasson Ironman-inspired table, LiberWin-inspired teal cloth, red/yellow balls and smaller white. Competitive rules target: EPA International.
+English 8-ball for mobile, Godot 4.4. Miniclip is the reference for interaction and shot feel; original artwork and physics implementation. Target EPA International Rules.
 
-## Prototype 0.1
-Open project.godot in Godot 4.4+ and press F5. Landscape layout. Drag on the table to rotate the cue, tap to aim, pull the left power bar down and release to shoot. Arrow keys allow fine aim on desktop. Tap to replace a scratched cue ball. R or Reset re-racks.
+## 0.2 practice build
 
-This is a practice sandbox with original procedural placeholder artwork, fixed-step collisions and approximate pocket geometry. It is not a calibrated replica of Miniclip physics. Spin, complete EPA refereeing, audio, final artwork, multiplayer and mobile export testing are not implemented yet. No third-party game assets are included.
+Drag to aim, tap to aim, right-hand fine aiming wheel, left pull-to-shoot bar, top-right cue ball spin selector. Includes sliding/rolling friction, screw, follow, side-spin cushion response, rotating ball markings and pocket-drop transitions. Original high-resolution table illustration is inspired by Rasson Ironman with teal cloth and Dynaspheres English red/yellow balls. Exact table geometry and Miniclip physics still need playtesting and calibration. Full rules, online matches, final artwork and audio are not implemented.
+
+Android APK builds via GitHub Actions on main. Open project.godot in Godot 4.4+ for local development.
