@@ -229,7 +229,7 @@ func _step() -> void:
 			ball.vel = Vector2.ZERO
 			ball.roll = Vector2.ZERO
 			ball.side = 0.0
-		_capture(ball)
+		# Pocket capture is checked after the collision solver has resolved jaw overlap.
 	for iteration in range(4):
 		for i in range(balls.size()):
 			if not balls[i].active:

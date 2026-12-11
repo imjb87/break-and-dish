@@ -45,7 +45,8 @@ func _run() -> void:
 				var pocket: Vector2 = sim.pockets[i]
 				var quadrant: Vector2 = Physics.CENTRE-pocket
 				var inward := Vector2(cos(deg_to_rad(degrees))*signf(quadrant.x),sin(deg_to_rad(degrees))*signf(quadrant.y))
-				ball.pos = pocket+inward*58.0
+				ball.pos = pocket+inward*125.0
+				check(Rect2(Physics.LEFT+ball.radius,Physics.TOP+ball.radius,Physics.RIGHT-Physics.LEFT-2.0*ball.radius,Physics.BOTTOM-Physics.TOP-2.0*ball.radius).has_point(ball.pos),"oblique fixture is on the playing surface")
 				ball.previous_pos = ball.pos
 				ball.vel = -inward*speed
 				ball.roll = ball.vel
