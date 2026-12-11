@@ -1,0 +1,24 @@
+name: Reference motion analysis
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/reference_motion.py'
+      - '.github/workflows/reference-motion.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m pip install pillow numpy opencv-python-headless
+      - name: Obtain public manufacturer reference animations
+        run: |
+          mkdir -p /tmp/reference
+          for id in 41975216546321 41975216548625 41975201179665; do
+            curl -fL --max-time 25 "https://support.miniclip.com/hc/article_attachments/$id" -o "/tmp/reference/$id.gif" || true
+          done
+          python tools/reference_motion.py /tmp/reference
