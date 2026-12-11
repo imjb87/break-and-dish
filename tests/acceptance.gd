@@ -53,6 +53,28 @@ func _run() -> void:
 				settle(sim)
 				print("JAW MAP ",i," angle ",degrees," speed ",speed," pot ",not ball.active and sim.escaped.is_empty())
 				check(sim.escaped.is_empty(),"jaw containment %d %.0f %.0f" % [i,degrees,speed])
+	# User-reported regression: parallel cushion pots into all four corners.
+	# Start a legal, almost frozen object ball on the straight rail, no artificial aiming help.
+	for i in [0,2,3,5]:
+		for along_long_rail in [true,false]:
+			for speed in [350.0,1100.0]:
+				sim.empty_table()
+				var ball = sim.balls[1]
+				ball.active = true
+				var left := i==0 or i==3
+				var top := i<3
+				var x := Physics.LEFT+ball.radius+0.15 if left else Physics.RIGHT-ball.radius-0.15
+				var y := Physics.TOP+ball.radius+0.15 if top else Physics.BOTTOM-ball.radius-0.15
+				if along_long_rail:
+					ball.pos = Vector2(x+(155.0 if left else -155.0),y)
+					ball.vel = Vector2(-speed if left else speed,0)
+				else:
+					ball.pos = Vector2(x,y+(155.0 if top else -155.0))
+					ball.vel = Vector2(0,-speed if top else speed)
+				ball.previous_pos = ball.pos
+				ball.roll = ball.vel
+				settle(sim)
+				check(not ball.active and sim.pocketed_numbers==[ball.number] and sim.escaped.is_empty(),"frozen rail pot corner %d long=%s speed=%.0f" % [i,along_long_rail,speed])
 	# A rail strike well away from a mouth cannot count as a pot.
 	for y in [220.0,372.0,530.0]:
 		sim.empty_table()
@@ -73,8 +95,8 @@ func _run() -> void:
 	check(scene.stroke_left==0.0,"power track tap does not fire")
 	for power in [0.1,0.25,0.5,0.75,1.0]:
 		scene._reset()
-		var start := Vector2(x,170)
-		var finish := start+Vector2(0,390.0*power)
+		var start := Vector2(x,194)
+		var finish := start+Vector2(0,328.0*power)
 		scene._begin(0,start)
 		scene._drag(0,finish)
 		check(absf(scene.power-power)<0.0001,"power bar maps pull %.0f%%" % (power*100))

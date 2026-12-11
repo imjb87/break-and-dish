@@ -1,6 +1,6 @@
 extends Node2D
 const Physics = preload("res://scripts/pool_physics.gd")
-const POWER_RECT := Rect2(-55,145,95,459)
+const POWER_RECT := Rect2(-55,174,95,402)
 const RETURN_TEXTURE = preload("res://assets/return.svg")
 const POWER_SHIFT := -68.0
 const AIM_SHIFT := 68.0
@@ -26,8 +26,8 @@ const POWER_CUE = preload("res://assets/power_cue.svg")
 const CUE_LENGTH := 350.0
 const BALL_TEXTURES = [preload("res://assets/ball_white.svg"),preload("res://assets/ball_red.svg"),preload("res://assets/ball_yellow.svg"),preload("res://assets/ball_black.svg")]
 const BALL_SHADOW = preload("res://assets/ball_shadow.svg")
-const POWER_TRAVEL := 390.0
-const POWER_TOP := 170.0
+const POWER_TRAVEL := 328.0
+const POWER_TOP := 194.0
 const CUE_TRAVEL := 105.0
 const STROKE_TIME := 0.075
 const TEXT := Color("#edf3f6")
@@ -335,7 +335,7 @@ func _draw() -> void:
 			_ball_shadow(ball.pos,ball.radius*sqrt(fraction),fraction)
 	_hud()
 	if placing:
-		_label(Vector2(447,638),"Scratch — tap to place the white",17)
+		_label(Vector2(447,641),"Scratch — tap to place the white",17)
 		if gesture == "place":
 			draw_circle(previous,Physics.WHITE_RADIUS,Color(1,1,1,0.65) if sim.can_place_white(previous) else Color(1,0.2,0.2,0.6))
 	elif sim.moving():
@@ -345,7 +345,7 @@ func _draw() -> void:
 		_label(Vector2(180,692),"%.0f%% / %.2f lengths / %.2fs" % [sim.last_power*100.0,sim.shot_distance/960.0,sim.shot_time],12)
 
 func _draw_return() -> void:
-	draw_texture_rect(RETURN_TEXTURE,Rect2(412,650,456,52),false)
+	draw_texture_rect(RETURN_TEXTURE,Rect2(290,653,700,58),false)
 
 func _make_sphere() -> Sprite2D:
 	var sprite := Sprite2D.new()
@@ -389,11 +389,11 @@ func _sync_spheres() -> void:
 			sprite.hide()
 			continue
 		var t := return_progress[i]
-		var destination := Vector2(841.0-i*28.0,676.0)
-		var entrance := Vector2(431.0,676.0)
+		var destination := Vector2(946.0-i*33.0,681.0)
+		var entrance := Vector2(328.0,681.0)
 		var ease := 1.0-pow(1.0-t,2.0)
 		var location := entrance.lerp(destination,ease)
-		_sphere(sprite,location,12.3,sim.pocketed_balls[i],sim.pocketed_numbers[i],Basis(Vector3.UP,(location.x-entrance.x)/12.3))
+		_sphere(sprite,location,14.6,sim.pocketed_balls[i],sim.pocketed_numbers[i],Basis(Vector3.UP,(location.x-entrance.x)/14.6))
 	for sprite in hud_sprites:
 		sprite.hide()
 	var red_index := 0
@@ -498,8 +498,8 @@ func _center_label(p: Vector2,s: String,size: int,color: Color=TEXT) -> void:
 func _hud() -> void:
 	var left_shift := side_left_delta-controls_slide*(screen_size.x*0.12+75.0)
 	var right_shift := side_right_delta+controls_slide*(screen_size.x*0.12+75.0)
-	draw_texture_rect(SIDE_LEFT,Rect2(-44+left_shift,142,72,440),false)
-	draw_texture_rect(SIDE_RIGHT,Rect2(1260+right_shift,142,72,440),false)
+	draw_texture_rect(SIDE_LEFT,Rect2(-34+left_shift,174,52,402),false)
+	draw_texture_rect(SIDE_RIGHT,Rect2(1260+right_shift,151,72,440),false)
 	_label(Vector2(130,29),"YOU",19)
 	_label(Vector2(804,29),"PRACTICE",19)
 	_center_label(Vector2(612,30),"BREAK & DISH",19,Color("#f5e4ba"))
@@ -508,12 +508,13 @@ func _hud() -> void:
 	draw_arc(SPIN_RECT.get_center()+spin*22,4.5,0,TAU,24,Color("#dd2638"),2.4,true)
 	# The static shell and controls are textured once; only moving parts are drawn here.
 	for i in range(48):
-		var y := 171.0+fposmod(i*8.125+wheel_offset,390.0)
-		var fade := clampf(minf(y-171.0,561.0-y)/48.0,0.0,1.0)
-		draw_line(Vector2(1212+AIM_SHIFT+right_shift,y),Vector2(1246+AIM_SHIFT+right_shift,y),Color(0.04,0.07,0.11,fade),3.5,true)
-		draw_line(Vector2(1213+AIM_SHIFT+right_shift,y-2),Vector2(1245+AIM_SHIFT+right_shift,y-2),Color(0.74,0.82,0.90,fade*0.65),1.5,true)
-	var cue_rect := Rect2(51+POWER_SHIFT+left_shift,POWER_TOP+POWER_TRAVEL*power,17,390)
-	draw_texture_rect(POWER_FILL,Rect2(49+POWER_SHIFT+left_shift,POWER_TOP,22,POWER_TRAVEL),false,Color(0.63,0.63,0.63))
+		var y := 176.0+fposmod(i*8.125+wheel_offset,390.0)
+		var fade := clampf(minf(y-176.0,566.0-y)/48.0,0.0,1.0)
+		var half_width := 16.0 if i%5==0 else (11.0 if i%2==0 else 8.0)
+		draw_line(Vector2(1229-half_width+AIM_SHIFT+right_shift,y),Vector2(1229+half_width+AIM_SHIFT+right_shift,y),Color(0.07,0.08,0.10,fade*0.7),1.2,true)
+		draw_line(Vector2(1229-half_width+AIM_SHIFT+right_shift,y+1.0),Vector2(1229+half_width+AIM_SHIFT+right_shift,y+1.0),Color(0.83,0.85,0.9,fade*0.34),0.7,true)
+	var cue_rect := Rect2(51+POWER_SHIFT+left_shift,POWER_TOP+POWER_TRAVEL*power,17,POWER_TRAVEL)
+	draw_rect(Rect2(49+POWER_SHIFT+left_shift,POWER_TOP,22,POWER_TRAVEL),Color("#241a13"))
 	if power>0.0:
 		var fill_height := POWER_TRAVEL*power
 		draw_texture_rect_region(POWER_FILL,Rect2(49+POWER_SHIFT+left_shift,POWER_TOP,22,fill_height),Rect2(0,0,POWER_FILL.get_width(),POWER_FILL.get_height()*power))

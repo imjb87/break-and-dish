@@ -7,9 +7,9 @@ uniform vec3 axis_x = vec3(1.0,0.0,0.0);
 uniform vec3 axis_y = vec3(0.0,1.0,0.0);
 uniform vec3 axis_z = vec3(0.0,0.0,1.0);
 // Original rendered materials, based on Pro15 photographs under diffuse lighting.
-const vec3 IVORY = vec3(0.96,0.91,0.79);
-const vec3 RED = vec3(0.47,0.10,0.12);
-const vec3 YELLOW = vec3(1.0,0.73,0.025);
+const vec3 IVORY = vec3(0.99,0.96,0.87);
+const vec3 RED = vec3(0.58,0.045,0.075);
+const vec3 YELLOW = vec3(1.0,0.71,0.009);
 const vec3 BLACK = vec3(0.035,0.043,0.052);
 varying vec4 tint;
 void vertex(){ tint = COLOR; }
@@ -20,7 +20,7 @@ void fragment(){
 	vec3 local = vec3(dot(n,axis_x),dot(n,axis_y),dot(n,axis_z));
 	vec3 base = IVORY;
 	if(ball_kind == 1){
-		float stripe = 1.0-smoothstep(0.56,0.59,abs(local.y));
+		float stripe = 1.0-smoothstep(0.60,0.625,abs(local.y));
 		base = mix(IVORY,RED,stripe);
 	}else if(ball_kind == 2){base=YELLOW;}
 	else if(ball_kind == 3){base=BLACK;}
@@ -28,11 +28,12 @@ void fragment(){
 		// Inlaid numbered discs on opposite faces, with rotation and foreshortening.
 		vec2 disc = vec2(local.x*(local.z>=0.0?1.0:-1.0),local.y);
 		float r = length(disc);
-		float border = 1.0-smoothstep(0.395,0.425,r);
+		float ring_radius = 0.39+0.025*cos(atan(disc.y,disc.x)*6.0);
+		float border = 1.0-smoothstep(ring_radius-0.014,ring_radius+0.014,r);
 		base=mix(base,vec3(0.025),border);
-		float paper = 1.0-smoothstep(0.315,0.34,r);
+		float paper = 1.0-smoothstep(0.306,0.325,r);
 		base=mix(base,IVORY,paper);
-		vec2 glyph_uv = disc/0.58+0.5;
+		vec2 glyph_uv = disc/0.61+0.5;
 		if(glyph_uv.x>=0.0 && glyph_uv.x<=1.0 && glyph_uv.y>=0.0 && glyph_uv.y<=1.0){
 			float ink = texture(numbers,vec2((ball_number+glyph_uv.x)/16.0,glyph_uv.y)).a;
 			base=mix(base,vec3(0.02),ink*paper);
@@ -45,7 +46,7 @@ void fragment(){
 		else if(a.y>=a.x && a.y>=a.z){rotor=local.xz;}
 		float rr=length(rotor);
 		float theta=atan(rotor.y,rotor.x);
-		float edge=0.115+0.035*cos(theta*3.0);
+		float edge=0.124+0.047*cos(theta*3.0);
 		base=mix(base,vec3(0.025,0.03,0.035),1.0-smoothstep(edge-0.009,edge+0.012,rr));
 	}
 	vec3 light=normalize(vec3(-0.36,-0.48,0.80));
@@ -54,7 +55,9 @@ void fragment(){
 	vec3 color=base*diffuse*(0.62+0.38*rim);
 	float spec=pow(max(0.0,dot(n,normalize(vec3(-0.40,-0.46,0.79)))),55.0);
 	float spec2=pow(max(0.0,dot(n,normalize(vec3(0.39,-0.42,0.82)))),120.0);
-	color+=vec3(1.0,0.98,0.94)*(0.72*spec+0.30*spec2);
+	float strip1 = exp(-pow((q.x+0.29)/0.13,2.0)-pow((q.y+0.56)/0.055,2.0));
+	float strip2 = exp(-pow((q.x+0.09)/0.18,2.0)-pow((q.y+0.43)/0.045,2.0));
+	color+=vec3(1.0,0.98,0.94)*(0.78*spec+0.30*spec2+0.36*strip1+0.27*strip2);
 	float alpha=(1.0-smoothstep(0.91,1.0,d))*tint.a;
 	COLOR=vec4(color,alpha);
 }

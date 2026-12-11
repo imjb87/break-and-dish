@@ -80,6 +80,7 @@ jobs:
             ~/.local/share/godot/app_userdata/Break & Dish/spin.png
             ~/.local/share/godot/app_userdata/Break & Dish/action.png
             ~/.local/share/godot/app_userdata/Break & Dish/wide.png
+            ~/.local/share/godot/app_userdata/Break & Dish/tray.png
             ~/.local/share/godot/app_userdata/Break & Dish/reference_shots.csv
           if-no-files-found: error
       - name: Export and verify Android APK

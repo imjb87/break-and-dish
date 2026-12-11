@@ -6,7 +6,7 @@ const TOP := 132.0
 const BOTTOM := 612.0
 const CENTRE := Vector2(640, 372)
 const BAULK := 400.0
-const RADIUS := 13.32
+const RADIUS := 14.6
 const WHITE_RADIUS := RADIUS * 47.6 / 50.8
 const STEP := 1.0 / 240.0
 const MAX_SPEED := 3000.0
@@ -18,8 +18,10 @@ const MAX_STEPS := 12
 const DROP_TIME := 0.23
 const BALL_RESTITUTION := 0.97
 const RAIL_RESTITUTION := 0.90
-const CAPTURE := 19.0
-const CORNER_CAPTURE := 24.5
+const CAPTURE := 23.0
+const CORNER_CAPTURE := 29.5
+const CORNER_GATE := 34.0
+const SIDE_GATE := 17.0
 
 enum Kind { WHITE, RED, YELLOW, BLACK }
 
@@ -49,8 +51,8 @@ class Ball extends RefCounted:
 
 var balls: Array[Ball] = []
 var pockets := PackedVector2Array([
-	Vector2(149, 121), Vector2(640, 116), Vector2(1131, 121),
-	Vector2(149, 623), Vector2(640, 628), Vector2(1131, 623)])
+	Vector2(145, 117), Vector2(640, 115), Vector2(1135, 117),
+	Vector2(145, 627), Vector2(640, 629), Vector2(1135, 627)])
 var rails: Array[PackedVector2Array] = []
 var accumulator := 0.0
 var first_contact := -1
@@ -68,17 +70,17 @@ var pocketed_numbers: Array[int] = []
 func _init() -> void:
 	for y in [TOP, BOTTOM]:
 		var out: float = -1.0 if y == TOP else 1.0
-		_rail(Vector2(188,y), Vector2(613,y))
-		_rail(Vector2(667,y), Vector2(1092,y))
-		_rail(Vector2(188,y), Vector2(170,y+out*19))
+		_rail(Vector2(194,y), Vector2(613,y))
+		_rail(Vector2(667,y), Vector2(1086,y))
+		_rail(Vector2(194,y), Vector2(175,y+out*19))
 		_rail(Vector2(613,y), Vector2(622,y+out*19))
 		_rail(Vector2(667,y), Vector2(658,y+out*19))
-		_rail(Vector2(1092,y), Vector2(1110,y+out*19))
+		_rail(Vector2(1086,y), Vector2(1105,y+out*19))
 	for x in [LEFT, RIGHT]:
 		var out: float = -1.0 if x == LEFT else 1.0
-		_rail(Vector2(x,160), Vector2(x,584))
-		_rail(Vector2(x,160), Vector2(x+out*19,142))
-		_rail(Vector2(x,584), Vector2(x+out*19,602))
+		_rail(Vector2(x,166), Vector2(x,578))
+		_rail(Vector2(x,166), Vector2(x+out*19,147))
+		_rail(Vector2(x,578), Vector2(x+out*19,597))
 	rack()
 
 func _rail(a: Vector2, b: Vector2) -> void:
@@ -248,7 +250,8 @@ func _integrate(dt: float) -> void:
 			ball.vel = Vector2.ZERO
 			ball.roll = Vector2.ZERO
 			ball.side = 0.0
-		# Pocket capture is checked after the collision solver has resolved jaw overlap.
+		# A ball crossing an open throat is committed before the back jaw can reflect it.
+		_capture_throat(ball)
 	for iteration in range(4):
 		for i in range(balls.size()):
 			if not balls[i].active:
@@ -261,33 +264,56 @@ func _integrate(dt: float) -> void:
 				_cushions(ball)
 				_capture(ball)
 
+func _capture_throat(ball: Ball) -> void:
+	if not ball.active or ball.vel.is_zero_approx():
+		return
+	for i in range(pockets.size()):
+		var pocket := pockets[i]
+		if ball.vel.dot(pocket-ball.pos)<=0.0:
+			continue
+		var from_top := i<3
+		var depth := ball.pos.y-TOP if from_top else BOTTOM-ball.pos.y
+		if i==1 or i==4:
+			if absf(ball.pos.x-640.0)<=SIDE_GATE and depth<=ball.radius+1.5 and depth>=-25.0:
+				_pot(ball,pocket)
+				return
+		else:
+			var horizontal := ball.pos.x-LEFT if i==0 or i==3 else RIGHT-ball.pos.x
+			# Mouth gate is the diagonal joining the cushion noses, not the pocket well.
+			if horizontal+depth<=CORNER_GATE and horizontal>=-24.0 and depth>=-24.0 and horizontal<=CORNER_GATE+5.0 and depth<=CORNER_GATE+5.0:
+				_pot(ball,pocket)
+				return
+
 func _pocket_radius(i: int) -> float:
 	return CAPTURE if i==1 or i==4 else CORNER_CAPTURE
 
 func _capture(ball: Ball) -> void:
-	if ball.pos.x>LEFT+30 and ball.pos.x<RIGHT-30 and ball.pos.y>TOP+30 and ball.pos.y<BOTTOM-30:
+	if ball.pos.x>LEFT+40 and ball.pos.x<RIGHT-40 and ball.pos.y>TOP+40 and ball.pos.y<BOTTOM-40:
 		return
 	for i in range(pockets.size()):
 		var pocket := pockets[i]
 		var radius := _pocket_radius(i)
 		if ball.pos.distance_squared_to(pocket) <= radius*radius:
-			ball.active = false
-			ball.drop = DROP_TIME
-			ball.drop_start = ball.pos
-			ball.drop_target = pocket
-			ball.vel = Vector2.ZERO
-			ball.roll = Vector2.ZERO
-			ball.side = 0.0
-			potted.append(ball.kind)
-			if ball.kind != Kind.WHITE:
-				pocketed_balls.append(ball.kind)
-				pocketed_numbers.append(ball.number)
+			_pot(ball,pocket)
 			return
 	# Escape guard: record separately, not as a pot.
 	if not Rect2(LEFT-45,TOP-45,RIGHT-LEFT+90,BOTTOM-TOP+90).has_point(ball.pos):
 		ball.active = false
 		ball.vel = Vector2.ZERO
 		escaped.append(ball.kind)
+
+func _pot(ball: Ball,pocket: Vector2) -> void:
+	ball.active = false
+	ball.drop = DROP_TIME
+	ball.drop_start = ball.pos
+	ball.drop_target = pocket
+	ball.vel = Vector2.ZERO
+	ball.roll = Vector2.ZERO
+	ball.side = 0.0
+	potted.append(ball.kind)
+	if ball.kind != Kind.WHITE:
+		pocketed_balls.append(ball.kind)
+		pocketed_numbers.append(ball.number)
 
 func _collide(i: int,j: int) -> void:
 	var a := balls[i]
