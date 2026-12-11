@@ -93,9 +93,9 @@ func _layout() -> void:
 	position = (screen_size-Vector2(1280,720))*0.5
 	side_extra = maxf(0.0,(screen_size.x-1440.0)*0.5)
 	# Official 800x370 full-screen example: power and precision control centres at ~9.5% and 90.5%.
-	# Clamp to prevent the right-hand wheel from overlapping the return channel on narrow screens.
+	# Keep the wheel clear of the table surround; the return now sits below the table.
 	side_left_delta = minf(64.0,screen_size.x*0.095-position.x+8.0)
-	side_right_delta = maxf(-24.0,screen_size.x*0.905-position.x-1296.0)
+	side_right_delta = maxf(-95.0,screen_size.x*0.905-position.x-1296.0)
 	dirty = true
 
 func _process(delta: float) -> void:
@@ -332,17 +332,17 @@ func _draw() -> void:
 			_ball_shadow(ball.pos,ball.radius*sqrt(fraction),fraction)
 	_hud()
 	if placing:
-		_label(Vector2(430,690),"Scratch — tap to place the white",22)
+		_label(Vector2(447,638),"Scratch — tap to place the white",17)
 		if gesture == "place":
 			draw_circle(previous,Physics.WHITE_RADIUS,Color(1,1,1,0.65) if sim.can_place_white(previous) else Color(1,0.2,0.2,0.6))
 	elif sim.moving():
 		pass
 	if show_diagnostics and not spin_open:
-		_label(Vector2(180,665),"%d FPS  •  %.1f ms  •  slow %d" % [Engine.get_frames_per_second(),frame_ms,slow_frames],15)
-		_label(Vector2(180,687),"Last shot: %.0f%%  /  %.2f lengths  /  %.2fs" % [sim.last_power*100.0,sim.shot_distance/960.0,sim.shot_time],15)
+		_label(Vector2(180,674),"%d FPS  •  %.1f ms  •  slow %d" % [Engine.get_frames_per_second(),frame_ms,slow_frames],15)
+		_label(Vector2(180,692),"%.0f%% / %.2f lengths / %.2fs" % [sim.last_power*100.0,sim.shot_distance/960.0,sim.shot_time],12)
 
 func _draw_return() -> void:
-	draw_texture_rect(RETURN_TEXTURE,Rect2(1158,133,78,489),false)
+	draw_texture_rect(RETURN_TEXTURE,Rect2(412,650,456,52),false)
 
 func _make_sphere() -> Sprite2D:
 	var sprite := Sprite2D.new()
@@ -386,11 +386,11 @@ func _sync_spheres() -> void:
 			sprite.hide()
 			continue
 		var t := return_progress[i]
-		var dest_y := 594.0-i*27.0
-		var location := Vector2(1163,161).lerp(Vector2(1211,176),minf(1.0,t*4.0))
-		if t>0.25:
-			location = Vector2(1211,176).lerp(Vector2(1211,dest_y),(t-0.25)/0.75)
-		_sphere(sprite,location,11.5,sim.pocketed_balls[i],sim.pocketed_numbers[i],Basis(Vector3.RIGHT,t*TAU*2.0))
+		var destination := Vector2(841.0-i*28.0,676.0)
+		var entrance := Vector2(431.0,676.0)
+		var ease := 1.0-pow(1.0-t,2.0)
+		var location := entrance.lerp(destination,ease)
+		_sphere(sprite,location,12.3,sim.pocketed_balls[i],sim.pocketed_numbers[i],Basis(Vector3.UP,(location.x-entrance.x)/12.3))
 	for sprite in hud_sprites:
 		sprite.hide()
 	var red_index := 0
