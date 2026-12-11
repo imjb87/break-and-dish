@@ -1,0 +1,21 @@
+extends SceneTree
+
+func _initialize() -> void:
+	call_deferred("_capture")
+
+func _capture() -> void:
+	var scene = load("res://scenes/practice.tscn").instantiate()
+	root.add_child(scene)
+	await process_frame
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var image := root.get_texture().get_image()
+	var result := image.save_png("user://practice.png")
+	scene.spin_open = true
+	scene.dirty = true
+	await process_frame
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var spin_image := root.get_texture().get_image()
+	var spin_result := spin_image.save_png("user://spin.png")
+	quit(0 if result==OK and spin_result==OK else 1)

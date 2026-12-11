@@ -9,13 +9,13 @@ const BAULK := 400.0
 const RADIUS := 13.32
 const WHITE_RADIUS := RADIUS * 15.0 / 16.0
 const STEP := 1.0 / 240.0
-const MAX_SPEED := 1510.0
-const DECEL := 135.0
-const SLIDE := 540.0
+const MAX_SPEED := 1650.0
+const DECEL := 112.0
+const SLIDE := 600.0
 const MAX_STEPS := 12
 const DROP_TIME := 0.23
 const BALL_RESTITUTION := 0.97
-const RAIL_RESTITUTION := 0.84
+const RAIL_RESTITUTION := 0.90
 const CAPTURE := 19.0
 
 enum Kind { WHITE, RED, YELLOW, BLACK }
@@ -55,6 +55,8 @@ var cushion_after_contact := false
 var shot_distance := 0.0
 var shot_time := 0.0
 var last_power := 0.0
+var white_rail_hits := 0
+var pocketed_balls: Array[int] = []
 
 func _init() -> void:
 	for y in [TOP, BOTTOM]:
@@ -84,6 +86,7 @@ func empty_table() -> void:
 
 func rack() -> void:
 	balls.clear()
+	pocketed_balls.clear()
 	balls.append(Ball.new(Vector2(340,372), Kind.WHITE, WHITE_RADIUS))
 	# Provisional rack pattern; official arrangement to be verified with rules.
 	var pattern := [Kind.RED, Kind.YELLOW, Kind.RED,
@@ -109,6 +112,7 @@ func _clear_shot() -> void:
 	shot_distance = 0.0
 	shot_time = 0.0
 	last_power = 0.0
+	white_rail_hits = 0
 
 func moving() -> bool:
 	for ball in balls:
@@ -230,6 +234,8 @@ func _capture(ball: Ball) -> void:
 			ball.roll = Vector2.ZERO
 			ball.side = 0.0
 			potted.append(ball.kind)
+			if ball.kind != Kind.WHITE:
+				pocketed_balls.append(ball.kind)
 			return
 	# Escape guard: record separately, not as a pot.
 	if not Rect2(LEFT-45,TOP-45,RIGHT-LEFT+90,BOTTOM-TOP+90).has_point(ball.pos):
@@ -275,6 +281,8 @@ func _cushions(ball: Ball) -> void:
 		ball.pos += n*(ball.radius-dist+0.001)
 		var speed := ball.vel.dot(n)
 		if speed < 0:
+			if ball.kind == Kind.WHITE:
+				white_rail_hits += 1
 			ball.vel -= n*(1.0+RAIL_RESTITUTION)*speed
 			# Rebound roll component too, avoiding an exaggerated post-cushion braking phase.
 			var roll_normal := ball.roll.dot(n)

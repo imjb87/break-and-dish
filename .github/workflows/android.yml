@@ -59,6 +59,19 @@ jobs:
           if grep -E 'Parse Error|SCRIPT ERROR|Failed to load script' /tmp/runtime.log; then exit 1; fi
       - name: Exercise shot physics
         run: godot --headless --path . --script res://tests/physics_test.gd
+      - name: Reference shot traces
+        run: godot --headless --path . --script res://tests/reference_test.gd
+      - name: Capture actual rendered game screenshots
+        run: |
+          xvfb-run -a godot --path . --rendering-method gl_compatibility --resolution 1440x720 --script res://tests/capture.gd
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reference-captures
+          path: |
+            ~/.local/share/godot/app_userdata/Break & Dish/practice.png
+            ~/.local/share/godot/app_userdata/Break & Dish/spin.png
+            ~/.local/share/godot/app_userdata/Break & Dish/reference_shots.csv
+          if-no-files-found: error
       - name: Export and verify Android APK
         run: |
           mkdir -p build

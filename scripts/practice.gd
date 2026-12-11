@@ -1,14 +1,17 @@
 extends Node2D
 const Physics = preload("res://scripts/pool_physics.gd")
-const POWER_RECT := Rect2(13,145,95,459)
+const POWER_RECT := Rect2(-55,145,95,459)
+const RETURN_TEXTURE = preload("res://assets/return.svg")
+const POWER_SHIFT := -68.0
+const AIM_SHIFT := 68.0
 const DRILL_RECT := Rect2(18,644,150,56)
 const DIAG_RECT := Rect2(1112,650,151,50)
 const RESET_RECT := Rect2(1130,20,130,48)
 const AIM_RECT := Rect2(115,80,1050,575)
-const FINE_RECT := Rect2(1180,145,88,460)
+const FINE_RECT := Rect2(1248,145,88,460)
 const SPIN_RECT := Rect2(1050,12,65,64)
 const SPIN_CENTER := Vector2(640,360)
-const SPIN_RADIUS := 125.0
+const SPIN_RADIUS := 258.0
 const TABLE_TEXTURE = preload("res://assets/table.svg")
 const UI_TEXTURE = preload("res://assets/hud.svg")
 const CUE_TEXTURE = preload("res://assets/cue.svg")
@@ -50,11 +53,26 @@ var show_diagnostics := false
 var drill := false
 var power_grab := 0.0
 var cue_start_angle := 0.0
+var return_progress: Array[float] = []
+var screen_size := Vector2(1440,720)
 
 func _ready() -> void:
 	font = ThemeDB.fallback_font
+	get_viewport().size_changed.connect(_layout)
+	_layout()
+
+func _layout() -> void:
+	screen_size = get_viewport_rect().size
+	position = (screen_size-Vector2(1280,720))*0.5
+	dirty = true
 
 func _process(delta: float) -> void:
+	while return_progress.size()<sim.pocketed_balls.size():
+		return_progress.append(0.0)
+	for i in range(return_progress.size()):
+		if return_progress[i]<1.0:
+			return_progress[i] = minf(1.0,return_progress[i]+delta*1.8)
+			dirty = true
 	frame_ms = lerpf(frame_ms,delta*1000.0,0.08)
 	if delta>0.025:
 		slow_frames += 1
@@ -84,18 +102,18 @@ func _input(event: InputEvent) -> void:
 	dirty = true
 	if event is InputEventScreenTouch:
 		if event.pressed:
-			_begin(event.index,event.position)
+			_begin(event.index,to_local(event.position))
 		else:
-			_end(event.index,event.position,event.canceled)
+			_end(event.index,to_local(event.position),event.canceled)
 	elif event is InputEventScreenDrag:
-		_drag(event.index,event.position)
+		_drag(event.index,to_local(event.position))
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
-			_begin(-1,event.position)
+			_begin(-1,to_local(event.position))
 		else:
-			_end(-1,event.position,false)
+			_end(-1,to_local(event.position),false)
 	elif event is InputEventMouseMotion:
-		_drag(-1,event.position)
+		_drag(-1,to_local(event.position))
 	elif event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_R:
 			_reset()
@@ -160,7 +178,7 @@ func _drag(id: int,p: Vector2) -> void:
 	travelled += p.distance_to(previous)
 	if gesture == "fine":
 		angle += (p.y-previous.y)*0.00050
-		wheel_offset = fposmod(wheel_offset+p.y-previous.y,24.0)
+		wheel_offset = fposmod(wheel_offset+p.y-previous.y,8.125)
 	elif gesture == "power":
 		power = clampf((p.y-POWER_TOP-power_grab)/POWER_TRAVEL,0.0,1.0)
 	elif gesture == "cue_pending":
@@ -225,6 +243,7 @@ func _set_spin(p: Vector2) -> void:
 		spin = (offset/SPIN_RADIUS).limit_length(0.87)
 
 func _reset() -> void:
+	return_progress.clear()
 	if drill:
 		sim.empty_table()
 	else:
@@ -256,8 +275,10 @@ func _panel(rect: Rect2,color: Color,rounding: int=12,border: Color=Color.TRANSP
 func _draw() -> void:
 	if font == null:
 		return
-	draw_texture_rect(UI_TEXTURE,Rect2(0,0,1280,720),false)
+	draw_rect(Rect2(-position,screen_size),Color("#182235"))
+	draw_texture_rect(UI_TEXTURE,Rect2(-80,0,1440,720),false)
 	_table()
+	_draw_return()
 	if not sim.moving() and not placing:
 		_aim()
 	for ball in sim.balls:
@@ -280,6 +301,16 @@ func _draw() -> void:
 	if show_diagnostics:
 		_label(Vector2(180,665),"%d FPS  •  %.1f ms  •  slow %d" % [Engine.get_frames_per_second(),frame_ms,slow_frames],15)
 		_label(Vector2(180,687),"Last shot: %.0f%%  /  %.2f lengths  /  %.2fs" % [sim.last_power*100.0,sim.shot_distance/960.0,sim.shot_time],15)
+
+func _draw_return() -> void:
+	draw_texture_rect(RETURN_TEXTURE,Rect2(1158,133,78,489),false)
+	for i in range(return_progress.size()):
+		var dest_y := 596.0-i*26.0
+		var t := return_progress[i]
+		var location := Vector2(1163,149).lerp(Vector2(1211,149),minf(1.0,t*4.0))
+		if t>0.25:
+			location = Vector2(1211,149).lerp(Vector2(1211,dest_y),(t-0.25)/0.75)
+		_ball(location,10.5,sim.pocketed_balls[i])
 
 func _table() -> void:
 	draw_texture_rect(TABLE_TEXTURE,Rect2(0,0,1280,720),false)
@@ -316,14 +347,12 @@ func _mark(p: Vector2,r: float,n: Vector3,color: Color,ratio: float) -> void:
 	draw_colored_polygon(points,color)
 
 func _spin_overlay() -> void:
-	draw_rect(Rect2(0,0,1280,720),Color(0.02,0.04,0.07,0.77))
-	_panel(Rect2(443,158,394,405),Color("#182633"),24,Color("#7b90a4"))
-	_label(Vector2(552,200),"CUE BALL SPIN",25)
-	_ball(SPIN_CENTER,SPIN_RADIUS,Physics.Kind.WHITE)
-	draw_line(SPIN_CENTER-Vector2(100,0),SPIN_CENTER+Vector2(100,0),Color(0.2,0.25,0.3,0.4),1.5,true)
-	draw_line(SPIN_CENTER-Vector2(0,100),SPIN_CENTER+Vector2(0,100),Color(0.2,0.25,0.3,0.4),1.5,true)
-	draw_arc(SPIN_CENTER+spin*SPIN_RADIUS,13,0,TAU,40,Color("#df303e"),4,true)
-	_label(Vector2(490,530),"Drag the marker • Release to confirm",18,MUTED)
+	draw_rect(Rect2(-position,screen_size),Color(0.01,0.02,0.035,0.76))
+	var size := Vector2.ONE*SPIN_RADIUS*2.0
+	draw_texture_rect(BALL_SHADOW,Rect2(SPIN_CENTER-size*0.58+Vector2(5,12),size*1.16),false)
+	draw_texture_rect(BALL_TEXTURES[Physics.Kind.WHITE],Rect2(SPIN_CENTER-size*0.5,size),false)
+	draw_arc(SPIN_CENTER+spin*SPIN_RADIUS,31,0,TAU,80,Color("#ef2335"),9,true)
+	_center_label(Vector2(640,70),"CUE SPIN",24,Color("#ffffff"))
 
 func _aim() -> void:
 	var origin: Vector2 = sim.balls[0].pos
@@ -353,8 +382,8 @@ func _aim() -> void:
 func _dashed(a: Vector2,b: Vector2) -> void:
 	if a.distance_squared_to(b)<1.0:
 		return
-	draw_line(a,b,Color("#172229"),4.0,true)
-	draw_line(a,b,Color(1,1,1,0.94),1.9,true)
+	draw_line(a,b,Color("#111b22"),4.4,true)
+	draw_line(a,b,Color(1,1,1,0.98),2.4,true)
 
 func _center_label(p: Vector2,s: String,size: int,color: Color=TEXT) -> void:
 	var w := font.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x
@@ -368,22 +397,22 @@ func _hud() -> void:
 	_ball(SPIN_RECT.get_center(),23,Physics.Kind.WHITE)
 	draw_arc(SPIN_RECT.get_center()+spin*22,4.5,0,TAU,24,Color("#dd2638"),2.4,true)
 	# The static shell and controls are textured once; only moving parts are drawn here.
-	for i in range(18):
-		var y := 171.0+fposmod(i*22.0+wheel_offset,390.0)
+	for i in range(48):
+		var y := 171.0+fposmod(i*8.125+wheel_offset,390.0)
 		var fade := clampf(minf(y-171.0,561.0-y)/48.0,0.0,1.0)
-		draw_line(Vector2(1212,y),Vector2(1246,y),Color(0.04,0.07,0.11,fade),3.5,true)
-		draw_line(Vector2(1213,y-2),Vector2(1245,y-2),Color(0.74,0.82,0.90,fade*0.65),1.5,true)
+		draw_line(Vector2(1212+AIM_SHIFT,y),Vector2(1246+AIM_SHIFT,y),Color(0.04,0.07,0.11,fade),3.5,true)
+		draw_line(Vector2(1213+AIM_SHIFT,y-2),Vector2(1245+AIM_SHIFT,y-2),Color(0.74,0.82,0.90,fade*0.65),1.5,true)
 	if power>0.0:
 		var height := POWER_TRAVEL*power
-		draw_rect(Rect2(48,POWER_TOP,23,height),Color("#f5ad36"))
-		draw_rect(Rect2(48,POWER_TOP,5,height),Color("#ffe6a0"))
+		draw_rect(Rect2(48+POWER_SHIFT,POWER_TOP,23,height),Color("#f5ad36"))
+		draw_rect(Rect2(48+POWER_SHIFT,POWER_TOP,5,height),Color("#ffe6a0"))
 		for i in range(1,10):
 			var y := POWER_TOP+i*39.0
 			if y<POWER_TOP+height:
-				draw_line(Vector2(48,y),Vector2(71,y),Color(0.15,0.09,0.03,0.65),1.0,true)
-	draw_texture_rect(HANDLE_TEXTURE,Rect2(29,POWER_TOP-13+POWER_TRAVEL*power,61,26),false)
-	_center_label(Vector2(60,604),"%d%%" % roundi(power*100.0) if power>0.0 else "POWER",15,Color("#dfd5bd"))
-	_center_label(Vector2(1228,604),"AIM",15,Color("#c1d0dd"))
+				draw_line(Vector2(48+POWER_SHIFT,y),Vector2(71+POWER_SHIFT,y),Color(0.15,0.09,0.03,0.65),1.0,true)
+	draw_texture_rect(HANDLE_TEXTURE,Rect2(29+POWER_SHIFT,POWER_TOP-13+POWER_TRAVEL*power,61,26),false)
+	_center_label(Vector2(60+POWER_SHIFT,604),"%d%%" % roundi(power*100.0) if power>0.0 else "POWER",15,Color("#dfd5bd"))
+	_center_label(Vector2(1228+AIM_SHIFT,604),"AIM",15,Color("#c1d0dd"))
 	_center_label(Vector2(1195,51),"RESET",18)
 	_center_label(Vector2(93,679),"RACK" if drill else "SHOT LAB",15,Color("#d8e4f0"))
 	_center_label(Vector2(1187,681),"STATS ON" if show_diagnostics else "STATS",15,Color("#d8e4f0"))
