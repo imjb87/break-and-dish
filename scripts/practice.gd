@@ -18,6 +18,7 @@ const SPIN_CENTER := Vector2(640,360)
 const SPIN_RADIUS := 258.0
 const TABLE_TEXTURE = preload("res://assets/table.svg")
 const UI_TEXTURE = preload("res://assets/hud.svg")
+const BACKGROUND_TEXTURE = preload("res://assets/arena.svg")
 const CUE_TEXTURE = preload("res://assets/cue.svg")
 const HANDLE_TEXTURE = preload("res://assets/power_handle.svg")
 const SPIN_TEXTURE = preload("res://assets/spin_ball.svg")
@@ -299,7 +300,7 @@ func _panel(rect: Rect2,color: Color,rounding: int=12,border: Color=Color.TRANSP
 func _draw() -> void:
 	if font == null:
 		return
-	draw_rect(Rect2(-position,screen_size),Color("#182235"))
+	draw_texture_rect(BACKGROUND_TEXTURE,Rect2(-position,screen_size),false)
 	draw_texture_rect(UI_TEXTURE,Rect2(-80,0,1440,720),false)
 	_table()
 	_draw_return()

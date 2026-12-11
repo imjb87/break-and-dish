@@ -9,9 +9,9 @@
 <linearGradient id="slot" x2="0" y2="1"><stop stop-color="#050910"/><stop offset=".68" stop-color="#172331"/><stop offset="1" stop-color="#2c4157"/></linearGradient>
 <linearGradient id="avatar" x2="0" y2="1"><stop stop-color="#7193af"/><stop offset="1" stop-color="#1d3b58"/></linearGradient>
 </defs>
-<rect x="-80" width="1440" height="720" fill="url(#bg)"/>
+
 <path d="M0 78H1280M0 638H1280" stroke="#8ea3b9" stroke-opacity=".10"/>
-<rect x="-80" width="1440" height="76" fill="url(#top)"/><path d="M0 75H1280" stroke="#7f8d9f" stroke-opacity=".5"/>
+<path d="M0 75H1280" stroke="#7f8d9f" stroke-opacity=".5"/>
 <!-- player HUD: original game art, not Miniclip assets -->
 <rect x="107" y="9" width="406" height="60" rx="9" fill="#050911" opacity=".8"/>
 <rect x="111" y="7" width="402" height="60" rx="9" fill="url(#silver)"/>

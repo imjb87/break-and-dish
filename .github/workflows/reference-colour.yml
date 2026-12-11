@@ -1,0 +1,25 @@
+name: Reference colour analysis
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/reference_palette.py'
+      - '.github/workflows/reference-colour.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sample:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m pip install pillow numpy
+      - name: Sample public official product images
+        run: |
+          mkdir -p /tmp/pro15
+          curl -fL --max-time 30 'https://www.homeleisuredirect.com/Assets/HLD/User/294582-Ultimate%20Pool%20Dynasphere%20Reds%20and%20Yellows%20-%20Line%20Up.jpg' -o /tmp/pro15/lineup.jpg || true
+          curl -fL --max-time 30 'https://ultimatepoolshop.com/cdn/shop/files/Cloth_close-up_corner.png?v=1753972706' -o /tmp/pro15/cloth.png || true
+          curl -fL --max-time 30 'https://www.homeleisuredirect.com/Assets/HLD/User/121660-Rasson%20Apollo%20-%20Official%20Ultimate%20Pool%20Cloth%20-%20Teal%20Installation%20-%20Closeup.jpeg' -o /tmp/pro15/installed.jpg || true
+          curl -fL --max-time 30 'https://ultimatepoolshop.com/cdn/shop/files/balls_open_box.png?v=1758019482' -o /tmp/pro15/balls.png || true
+          python tools/reference_palette.py /tmp/pro15/*
