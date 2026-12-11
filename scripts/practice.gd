@@ -181,8 +181,8 @@ func _begin(id: int,p: Vector2) -> void:
 		gesture = "place"
 	elif Rect2(POWER_RECT.position-Vector2(side_extra,0),POWER_RECT.size).has_point(p) and not placing:
 		gesture = "power"
-		power_grab = p.y-POWER_TOP if absf(p.y-POWER_TOP)<24.0 else 0.0
-		power = clampf((p.y-POWER_TOP-power_grab)/POWER_TRAVEL,0.0,1.0)
+		power_grab = p.y-POWER_TOP
+		power = 0.0
 	elif Rect2(FINE_RECT.position+Vector2(side_extra,0),FINE_RECT.size).has_point(p) and not placing:
 		gesture = "fine"
 	elif not placing and _cue_hit(p):
@@ -239,7 +239,7 @@ func _end(id: int,p: Vector2,cancelled: bool) -> void:
 		return
 	if not cancelled:
 		_drag(id,p)
-		if (gesture == "power" or gesture == "cue") and power>0.012:
+		if (gesture == "power" or gesture == "cue") and power>0.012 and travelled>5.0:
 			stroke_power = power
 			stroke_spin = spin
 			stroke_direction = Vector2.from_angle(angle)

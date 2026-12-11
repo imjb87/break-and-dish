@@ -1,0 +1,83 @@
+extends SceneTree
+const Physics = preload("res://scripts/pool_physics.gd")
+var failures := 0
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func check(condition: bool, label: String) -> void:
+	print("ACCEPTANCE ", "PASS " if condition else "FAIL ", label)
+	if not condition:
+		failures += 1
+
+func settle(sim: Physics) -> void:
+	for i in range(2400):
+		if not sim.moving():
+			return
+		sim.advance(1.0/60.0)
+
+func _run() -> void:
+	var sim := Physics.new()
+	# Direct approach through each mouth, at three different entry speeds.
+	for i in range(6):
+		for speed in [80.0,350.0,1100.0]:
+			sim.empty_table()
+			var ball = sim.balls[1]
+			ball.active = true
+			var pocket: Vector2 = sim.pockets[i]
+			var inward: Vector2 = (Physics.CENTRE-pocket).normalized()
+			ball.pos = pocket+inward*58.0
+			ball.previous_pos = ball.pos
+			ball.vel = -inward*speed
+			ball.roll = ball.vel
+			settle(sim)
+			check(not ball.active and sim.pocketed_numbers==[ball.number] and sim.escaped.is_empty(),"pocket %d / entry speed %.0f" % [i,speed])
+	# A rail strike well away from a mouth cannot count as a pot.
+	for y in [220.0,372.0,530.0]:
+		sim.empty_table()
+		sim.balls[0].pos = Vector2(330,y)
+		sim.balls[0].previous_pos = sim.balls[0].pos
+		sim.strike(Vector2.LEFT,0.65)
+		settle(sim)
+		check(sim.balls[0].active and sim.white_rail_hits>0 and sim.escaped.is_empty(),"solid cushion %.0f" % y)
+	# Test actual scene gesture entry points, rather than only the physics class.
+	var scene = load("res://scenes/practice.tscn").instantiate()
+	root.add_child(scene)
+	await process_frame
+	scene.drill = true
+	scene._reset()
+	var x: float = -8.0-scene.side_extra
+	scene._begin(0,Vector2(x,330))
+	scene._end(0,Vector2(x,330),false)
+	check(scene.stroke_left==0.0,"power track tap does not fire")
+	for power in [0.1,0.25,0.5,0.75,1.0]:
+		scene._reset()
+		var start := Vector2(x,170)
+		var finish := start+Vector2(0,390.0*power)
+		scene._begin(0,start)
+		scene._drag(0,finish)
+		check(absf(scene.power-power)<0.0001,"power bar maps pull %.0f%%" % (power*100))
+		scene._end(0,finish,false)
+		check(absf(scene.stroke_power-power)<0.0001 and scene.stroke_left>0.0,"power bar release %.0f%%" % (power*100))
+		scene._reset()
+		var tip: Vector2 = scene.sim.balls[0].pos-Vector2(70,0)
+		scene._begin(0,tip)
+		scene._drag(0,tip-Vector2(105.0*power,0))
+		check(absf(scene.power-power)<0.0001 and absf(scene.angle)<0.0001,"direct cue pull %.0f%%" % (power*100))
+		scene._end(0,tip-Vector2(105.0*power,0),false)
+		check(absf(scene.stroke_power-power)<0.0001 and scene.stroke_left>0.0,"direct cue release %.0f%%" % (power*100))
+	scene._reset()
+	var wheel := Vector2(1296+scene.side_extra,300)
+	scene._begin(0,wheel)
+	scene._drag(0,wheel+Vector2(0,100))
+	scene._end(0,wheel+Vector2(0,100),false)
+	check(absf(scene.angle-0.05)<0.0001 and scene.stroke_left==0.0,"fine aim independent of power")
+	scene._reset()
+	scene._begin(0,Vector2(1082,44))
+	check(scene.spin_open,"open spin")
+	scene._begin(0,Vector2(640,360)-Vector2(0,129))
+	scene._end(0,Vector2(640,231),false)
+	check(not scene.spin_open and absf(scene.spin.y+0.5)<0.0001,"spin selection")
+	scene.queue_free()
+	print("ACCEPTANCE FAILURES ",failures)
+	quit(1 if failures else 0)
