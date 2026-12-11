@@ -9,9 +9,10 @@ const BAULK := 400.0
 const RADIUS := 13.32
 const WHITE_RADIUS := RADIUS * 15.0 / 16.0
 const STEP := 1.0 / 240.0
-const MAX_SPEED := 1820.0
-const DECEL := 165.0
-const SLIDE := 490.0
+const MAX_SPEED := 2050.0
+const DECEL := 175.0
+const SLIDE := 650.0
+const MAX_STEPS := 12
 const DROP_TIME := 0.23
 const BALL_RESTITUTION := 0.97
 const RAIL_RESTITUTION := 0.82
@@ -22,6 +23,7 @@ enum Kind { WHITE, RED, YELLOW, BLACK }
 class Ball extends RefCounted:
 	var kind: int
 	var pos: Vector2
+	var previous_pos: Vector2
 	var vel := Vector2.ZERO
 	var radius: float
 	var mass: float
@@ -35,6 +37,7 @@ class Ball extends RefCounted:
 
 	func _init(p: Vector2, k: int, r: float) -> void:
 		pos = p
+		previous_pos = p
 		kind = k
 		radius = r
 		mass = pow(r / 13.0, 3.0)
@@ -104,11 +107,21 @@ func strike(direction: Vector2, power: float, spin: Vector2 = Vector2.ZERO) -> b
 	if moving() or not balls[0].active or direction.is_zero_approx() or power <= 0:
 		return false
 	_clear_shot()
-	var speed := MAX_SPEED * pow(clampf(power,0.0,1.0),1.22)
+	var speed := shot_speed(power)
 	balls[0].vel = direction.normalized()*speed
 	balls[0].roll = direction.normalized()*speed*(-spin.y*1.65)
 	balls[0].side = spin.x*speed*0.85
 	return true
+
+static func shot_speed(power: float) -> float:
+	var x := clampf(power,0.0,1.0)
+	# Fine control at low power, progressive acceleration for long shots and breaks.
+	return MAX_SPEED*(0.35*x+0.65*x*x)
+
+func render_position(ball: Ball) -> Vector2:
+	if not ball.active or accumulator <= 0.0:
+		return ball.pos
+	return ball.previous_pos.lerp(ball.pos,clampf(accumulator/STEP,0.0,1.0))
 
 func can_place_white(p: Vector2) -> bool:
 	if not Rect2(LEFT+WHITE_RADIUS,TOP+WHITE_RADIUS,RIGHT-LEFT-2*WHITE_RADIUS,BOTTOM-TOP-2*WHITE_RADIUS).has_point(p):
@@ -125,6 +138,7 @@ func place_white(p: Vector2) -> bool:
 	if moving() or not can_place_white(p):
 		return false
 	balls[0].pos = p
+	balls[0].previous_pos = p
 	balls[0].vel = Vector2.ZERO
 	balls[0].roll = Vector2.ZERO
 	balls[0].side = 0.0
@@ -136,18 +150,23 @@ func advance(delta: float) -> void:
 	if not moving():
 		accumulator = 0.0
 		return
-	accumulator += minf(delta,0.1)
-	while accumulator >= STEP:
+	accumulator = minf(accumulator+delta,STEP*MAX_STEPS)
+	var steps := 0
+	while accumulator >= STEP and steps<MAX_STEPS:
 		_step()
 		accumulator -= STEP
+		steps += 1
 
 func _step() -> void:
 	for ball in balls:
+		ball.previous_pos = ball.pos
 		if not ball.active:
 			if ball.drop>0.0:
 				ball.drop = maxf(0.0,ball.drop-STEP)
 				var t := 1.0-ball.drop/DROP_TIME
 				ball.pos = ball.drop_start.lerp(ball.drop_target,1.0-pow(1.0-t,3.0))
+			continue
+		if ball.vel == Vector2.ZERO and ball.roll == Vector2.ZERO:
 			continue
 		var displacement := ball.vel*STEP
 		ball.pos += displacement
@@ -182,6 +201,8 @@ func _step() -> void:
 				_capture(ball)
 
 func _capture(ball: Ball) -> void:
+	if ball.pos.x>LEFT+30 and ball.pos.x<RIGHT-30 and ball.pos.y>TOP+30 and ball.pos.y<BOTTOM-30:
+		return
 	for pocket in pockets:
 		if ball.pos.distance_squared_to(pocket) <= CAPTURE*CAPTURE:
 			ball.active = false
@@ -203,10 +224,11 @@ func _collide(i: int,j: int) -> void:
 	var a := balls[i]
 	var b := balls[j]
 	var offset := b.pos-a.pos
-	var dist := offset.length()
 	var minimum := a.radius+b.radius
-	if dist >= minimum:
+	var squared := offset.length_squared()
+	if squared >= minimum*minimum:
 		return
+	var dist := sqrt(squared)
 	var n := offset/dist if dist>0.00001 else Vector2.RIGHT
 	var ia := 1.0/a.mass
 	var ib := 1.0/b.mass
@@ -223,12 +245,15 @@ func _collide(i: int,j: int) -> void:
 		first_contact = j
 
 func _cushions(ball: Ball) -> void:
+	if ball.pos.x>LEFT+ball.radius and ball.pos.x<RIGHT-ball.radius and ball.pos.y>TOP+ball.radius and ball.pos.y<BOTTOM-ball.radius:
+		return
 	for rail in rails:
 		var nearest := Geometry2D.get_closest_point_to_segment(ball.pos,rail[0],rail[1])
 		var offset := ball.pos-nearest
-		var dist := offset.length()
-		if dist >= ball.radius:
+		var squared := offset.length_squared()
+		if squared >= ball.radius*ball.radius:
 			continue
+		var dist := sqrt(squared)
 		var n := offset/dist if dist>0.00001 else (CENTRE-nearest).normalized()
 		ball.pos += n*(ball.radius-dist+0.001)
 		var speed := ball.vel.dot(n)
@@ -274,4 +299,6 @@ func _ray_circle(origin: Vector2,dir: Vector2,centre: Vector2,radius: float) -> 
 	if discriminant < 0:
 		return -1.0
 	var distance := along-sqrt(discriminant)
-	return distance if distance>=0 else -1.0
+	if distance>=0:
+		return distance
+	return 0.0 if offset.length_squared()<=radius*radius and along>0.0 else -1.0

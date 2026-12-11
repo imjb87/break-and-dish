@@ -8,6 +8,11 @@ const SPIN_RECT := Rect2(1050,12,65,64)
 const SPIN_CENTER := Vector2(640,360)
 const SPIN_RADIUS := 125.0
 const TABLE_TEXTURE = preload("res://assets/table.svg")
+const BALL_TEXTURES = [preload("res://assets/ball_white.svg"),preload("res://assets/ball_red.svg"),preload("res://assets/ball_yellow.svg"),preload("res://assets/ball_black.svg")]
+const BALL_SHADOW = preload("res://assets/ball_shadow.svg")
+const POWER_TRAVEL := 398.0
+const CUE_TRAVEL := 105.0
+const STROKE_TIME := 0.075
 const TEXT := Color("#edf3f6")
 const MUTED := Color("#9bafb9")
 var sim := Physics.new()
@@ -23,17 +28,50 @@ var spin := Vector2.ZERO
 var spin_open := false
 var wheel_offset := 0.0
 var font: Font
+var style_cache := {}
+var dirty := true
+var stroke_left := 0.0
+var stroke_power := 0.0
+var stroke_spin := Vector2.ZERO
+var stroke_direction := Vector2.RIGHT
+var cached_trace := {}
+var trace_angle := INF
+var trace_origin := Vector2(INF,INF)
+var frame_ms := 0.0
+var slow_frames := 0
+var show_diagnostics := false
 
 func _ready() -> void:
 	font = ThemeDB.fallback_font
 
-func _physics_process(delta: float) -> void:
-	sim.advance(delta)
-	if not sim.moving() and not sim.balls[0].active:
+func _process(delta: float) -> void:
+	frame_ms = lerpf(frame_ms,delta*1000.0,0.08)
+	if delta>0.025:
+		slow_frames += 1
+	var was_moving := sim.moving()
+	if stroke_left>0.0:
+		stroke_left = maxf(0.0,stroke_left-delta)
+		power = stroke_power*stroke_left/STROKE_TIME
+		if stroke_left<=0.0:
+			sim.strike(stroke_direction,stroke_power,stroke_spin)
+			spin = Vector2.ZERO
+			power = 0.0
+		dirty = true
+	if sim.moving():
+		sim.advance(delta)
+		dirty = true
+	if was_moving and not sim.moving():
+		trace_angle = INF
+		dirty = true
+	if not sim.moving() and not sim.balls[0].active and not placing:
 		placing = true
-	queue_redraw()
+		dirty = true
+	if dirty or show_diagnostics:
+		queue_redraw()
+		dirty = false
 
 func _input(event: InputEvent) -> void:
+	dirty = true
 	if event is InputEventScreenTouch:
 		if event.pressed:
 			_begin(event.index,event.position)
@@ -51,6 +89,8 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_R:
 			_reset()
+		elif event.keycode == KEY_F3:
+			show_diagnostics = not show_diagnostics
 		elif not sim.moving() and not placing and pointer == -2:
 			if event.keycode == KEY_LEFT:
 				angle -= 0.002
@@ -63,7 +103,7 @@ func _begin(id: int,p: Vector2) -> void:
 	if RESET_RECT.has_point(p):
 		_reset()
 		return
-	if sim.moving():
+	if sim.moving() or stroke_left>0.0:
 		return
 	if spin_open:
 		pointer = id
@@ -100,12 +140,12 @@ func _drag(id: int,p: Vector2) -> void:
 		return
 	travelled += p.distance_to(previous)
 	if gesture == "fine":
-		angle += (p.y-previous.y)*0.00085
+		angle += (p.y-previous.y)*0.00050
 		wheel_offset = fposmod(wheel_offset+p.y-previous.y,24.0)
 	elif gesture == "power":
-		power = clampf((p.y-anchor.y)/265.0,0.0,1.0)
+		power = clampf((p.y-anchor.y)/POWER_TRAVEL,0.0,1.0)
 	elif gesture == "cue":
-		power = clampf((anchor-p).dot(Vector2.from_angle(angle))/105.0,0.0,1.0)
+		power = clampf((anchor-p).dot(Vector2.from_angle(angle))/CUE_TRAVEL,0.0,1.0)
 	elif gesture == "aim":
 		var origin: Vector2 = sim.balls[0].pos
 		var before := previous-origin
@@ -126,9 +166,11 @@ func _end(id: int,p: Vector2,cancelled: bool) -> void:
 		return
 	if not cancelled:
 		_drag(id,p)
-		if (gesture == "power" or gesture == "cue") and power>0.025:
-			if sim.strike(Vector2.from_angle(angle),power,spin):
-				spin = Vector2.ZERO
+		if (gesture == "power" or gesture == "cue") and power>0.012:
+			stroke_power = power
+			stroke_spin = spin
+			stroke_direction = Vector2.from_angle(angle)
+			stroke_left = STROKE_TIME
 		elif gesture == "aim" and travelled<9:
 			var offset: Vector2 = p-sim.balls[0].pos
 			if offset.length()>15:
@@ -136,7 +178,8 @@ func _end(id: int,p: Vector2,cancelled: bool) -> void:
 		elif gesture == "place" and sim.place_white(p):
 			placing = false
 	pointer = -2
-	power = 0.0
+	if stroke_left<=0.0:
+		power = 0.0
 	gesture = ""
 
 func _cue_hit(p: Vector2) -> bool:
@@ -153,6 +196,8 @@ func _set_spin(p: Vector2) -> void:
 
 func _reset() -> void:
 	sim.rack()
+	stroke_left = 0.0
+	trace_angle = INF
 	spin = Vector2.ZERO
 	spin_open = false
 	angle = 0.0
@@ -165,12 +210,15 @@ func _label(p: Vector2,s: String,size: int=20,color: Color=TEXT) -> void:
 	draw_string(font,p,s,HORIZONTAL_ALIGNMENT_LEFT,-1,size,color)
 
 func _panel(rect: Rect2,color: Color,rounding: int=12,border: Color=Color.TRANSPARENT) -> void:
-	var style := StyleBoxFlat.new()
-	style.bg_color = color
-	style.set_corner_radius_all(rounding)
-	style.set_border_width_all(1)
-	style.border_color = border
-	draw_style_box(style,rect)
+	var key := str(color)+str(rounding)+str(border)
+	if not style_cache.has(key):
+		var style := StyleBoxFlat.new()
+		style.bg_color = color
+		style.set_corner_radius_all(rounding)
+		style.set_border_width_all(1)
+		style.border_color = border
+		style_cache[key] = style
+	draw_style_box(style_cache[key],rect)
 
 func _draw() -> void:
 	if font == null:
@@ -181,7 +229,7 @@ func _draw() -> void:
 		_aim()
 	for ball in sim.balls:
 		if ball.active:
-			_ball(ball.pos,ball.radius,ball.kind,ball.orientation)
+			_ball(sim.render_position(ball),ball.radius,ball.kind,ball.orientation)
 		elif ball.drop>0.0:
 			var fraction := ball.drop/Physics.DROP_TIME
 			_ball(ball.pos,ball.radius*sqrt(fraction),ball.kind,ball.orientation,fraction)
@@ -196,22 +244,17 @@ func _draw() -> void:
 		_label(Vector2(330,690),"Drag to aim  •  Pull cue or power bar to shoot",20,MUTED)
 	if spin_open:
 		_spin_overlay()
+	if show_diagnostics:
+		_label(Vector2(20,704),"%d FPS | %.1f ms | slow %d" % [Engine.get_frames_per_second(),frame_ms,slow_frames],16)
 
 func _table() -> void:
 	draw_texture_rect(TABLE_TEXTURE,Rect2(0,0,1280,720),false)
 
 func _ball(p: Vector2,r: float,kind: int,rotation: Basis=Basis.IDENTITY,opacity: float=1.0) -> void:
-	var base := Color("#efe9d4")
-	match kind:
-		Physics.Kind.RED: base = Color("#ce1827")
-		Physics.Kind.YELLOW: base = Color("#ffca12")
-		Physics.Kind.BLACK: base = Color("#22262a")
-	draw_circle(p+Vector2(r*0.18,r*0.24),r*1.03,Color(0,0,0,0.30*opacity),true,-1,true)
-	draw_circle(p,r,Color(base.darkened(0.65),opacity),true,-1,true)
-	for i in range(28):
-		var t := float(i)/28.0
-		var tone := base.darkened(0.25*(1.0-t)).lerp(Color.WHITE,t*t*0.42)
-		draw_circle(p-Vector2(0.21,0.25)*r*t,r*(0.985-t*0.88),Color(tone,opacity),true,-1,true)
+	var size := Vector2.ONE*r*2.0
+	var tint := Color(1,1,1,opacity)
+	draw_texture_rect(BALL_SHADOW,Rect2(p-size*0.61+Vector2(r*0.17,r*0.24),size*1.22),false,tint)
+	draw_texture_rect(BALL_TEXTURES[kind],Rect2(p-size*0.5,size),false,tint)
 	if kind == Physics.Kind.WHITE:
 		for normal in [Vector3.RIGHT,Vector3.LEFT,Vector3.UP,Vector3.DOWN,Vector3.FORWARD,Vector3.BACK]:
 			_mark(p,r,rotation*normal,Color(0.05,0.20,0.53,opacity),0.17)
@@ -222,8 +265,7 @@ func _ball(p: Vector2,r: float,kind: int,rotation: Basis=Basis.IDENTITY,opacity:
 			if n.z>0.66 and r>7:
 				var centre := p+Vector2(n.x,n.y)*r
 				_label(centre+Vector2(-r*0.22,r*0.24),"8",maxi(8,roundi(r*0.76)),Color(0.03,0.04,0.05,opacity))
-	draw_circle(p+Vector2(-0.34,-0.40)*r,r*0.15,Color(1,1,1,0.88*opacity),true,-1,true)
-	draw_circle(p+Vector2(0.22,-0.44)*r,r*0.07,Color(1,1,1,0.5*opacity),true,-1,true)
+
 
 func _mark(p: Vector2,r: float,n: Vector3,color: Color,ratio: float) -> void:
 	if n.z<ratio:
@@ -234,8 +276,8 @@ func _mark(p: Vector2,r: float,n: Vector3,color: Color,ratio: float) -> void:
 		along = Vector2.RIGHT
 	var across := along.orthogonal()
 	var points := PackedVector2Array()
-	for i in range(32):
-		var a := TAU*i/32.0
+	for i in range(16):
+		var a := TAU*i/16.0
 		points.append(centre+(along*cos(a)*n.z+across*sin(a))*r*ratio)
 	draw_colored_polygon(points,color)
 
@@ -252,19 +294,23 @@ func _spin_overlay() -> void:
 func _aim() -> void:
 	var origin: Vector2 = sim.balls[0].pos
 	var dir := Vector2.from_angle(angle)
-	var trace: Dictionary = sim.trace(dir)
+	if trace_angle != angle or trace_origin != origin:
+		cached_trace = sim.trace(dir)
+		trace_angle = angle
+		trace_origin = origin
+	var trace: Dictionary = cached_trace
 	var target: Vector2 = trace["point"]
-	_dashed(origin+dir*Physics.WHITE_RADIUS,target)
-	draw_arc(target,Physics.WHITE_RADIUS,0,TAU,64,Color("#112126"),5,true)
-	draw_arc(target,Physics.WHITE_RADIUS,0,TAU,64,Color(1,1,1,0.94),2,true)
-	if trace["ball"]>=0:
+	if stroke_left<=0.0:
+		_dashed(origin+dir*Physics.WHITE_RADIUS,target)
+		draw_arc(target,Physics.WHITE_RADIUS,0,TAU,48,Color(1,1,1,0.9),1.5,true)
+	if stroke_left<=0.0 and trace["ball"]>=0:
 		var hit: Vector2 = sim.balls[trace["ball"]].pos
 		var outgoing := (hit-target).normalized()
 		_dashed(hit+outgoing*Physics.RADIUS,hit+outgoing*100)
 		var tangent := dir-outgoing*dir.dot(outgoing)
 		if tangent.length()>0.03:
 			_dashed(target,target+tangent.normalized()*65)
-	var tip := origin-dir*(Physics.WHITE_RADIUS+6+power*75)
+	var tip := origin-dir*(Physics.WHITE_RADIUS+(6.0 if stroke_left<=0.0 else 0.0)+power*75.0)
 	var butt := tip-dir*260
 	var cross := dir.orthogonal()
 	draw_colored_polygon(PackedVector2Array([tip+cross*2,tip-cross*2,butt-cross*6,butt+cross*6]),Color("#c9a779"))
@@ -274,8 +320,7 @@ func _aim() -> void:
 func _dashed(a: Vector2,b: Vector2) -> void:
 	if a.distance_squared_to(b)<1.0:
 		return
-	draw_line(a,b,Color(0.03,0.08,0.1,0.94),5,true)
-	draw_line(a,b,Color(1,1,1,0.92),2.2,true)
+	draw_line(a,b,Color(1,1,1,0.86),2.0,true)
 
 func _hud() -> void:
 	_panel(Rect2(0,0,1280,80),Color("#14202e"),0)
@@ -291,15 +336,16 @@ func _hud() -> void:
 	_panel(Rect2(1205,167,40,410),Color("#142230"),12,Color("#688093"))
 	for i in range(17):
 		var y := 175.0+fposmod(i*24.0+wheel_offset,392.0)
-		draw_line(Vector2(1210,y),Vector2(1240,y),Color("#7d8e9d"),2,true)
+		var fade := clampf(minf(y-175.0,567.0-y)/55.0,0.0,1.0)
+		draw_line(Vector2(1210,y),Vector2(1240,y),Color(0.67,0.75,0.81,fade),2,true)
 	_label(Vector2(1191,605),"AIM",18,MUTED)
 	_panel(RESET_RECT,Color("#263746"),10,Color("#4b6270"))
 	_label(Vector2(1151,51),"Reset",22)
 	_panel(Rect2(43,166,36,410),Color("#263746"),14)
-	draw_rect(Rect2(49,172+398*(1-power),24,398*power),Color("#e5ba67"))
+	draw_rect(Rect2(49,172,24,POWER_TRAVEL*power),Color("#e5ba67"))
 	for i in range(1,10):
 		draw_line(Vector2(49,172+i*39.8),Vector2(73,172+i*39.8),Color(0.06,0.10,0.15,0.55),1.0,true)
-	_panel(Rect2(31,165+398*power,60,18),Color("#dce6ed"),7)
+	_panel(Rect2(31,165+POWER_TRAVEL*power,60,18),Color("#dce6ed"),7)
 	_label(Vector2(24,608),"POWER",17,MUTED)
 	var reds := 0
 	var yellows := 0

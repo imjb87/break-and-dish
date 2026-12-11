@@ -57,6 +57,8 @@ jobs:
           if grep -E 'Parse Error|SCRIPT ERROR|Failed to load script' /tmp/import.log; then exit 1; fi
           godot --headless --path . --quit-after 120 2>&1 | tee /tmp/runtime.log
           if grep -E 'Parse Error|SCRIPT ERROR|Failed to load script' /tmp/runtime.log; then exit 1; fi
+      - name: Exercise shot physics
+        run: godot --headless --path . --script res://tests/physics_test.gd
       - name: Export and verify Android APK
         run: |
           mkdir -p build
