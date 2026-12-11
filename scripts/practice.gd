@@ -63,6 +63,11 @@ var cue_start_angle := 0.0
 var return_progress: Array[float] = []
 var screen_size := Vector2(1440,720)
 var side_extra := 0.0
+var side_left_delta := 0.0
+var side_right_delta := 0.0
+var controls_slide := 0.0
+var spin_tween := 0.0
+const POWER_FILL = preload("res://assets/power_fill.svg")
 var ball_sprites: Array[Sprite2D] = []
 var return_sprites: Array[Sprite2D] = []
 var hud_sprites: Array[Sprite2D] = []
@@ -87,9 +92,22 @@ func _layout() -> void:
 	screen_size = get_viewport_rect().size
 	position = (screen_size-Vector2(1280,720))*0.5
 	side_extra = maxf(0.0,(screen_size.x-1440.0)*0.5)
+	# Official 800x370 full-screen example: power and precision control centres at ~9.5% and 90.5%.
+	# Clamp to prevent the right-hand wheel from overlapping the return channel on narrow screens.
+	side_left_delta = minf(64.0,screen_size.x*0.095-position.x+8.0)
+	side_right_delta = maxf(-24.0,screen_size.x*0.905-position.x-1296.0)
 	dirty = true
 
 func _process(delta: float) -> void:
+	var target_slide := 1.0 if sim.moving() else 0.0
+	var next_slide := move_toward(controls_slide,target_slide,delta*5.5)
+	if next_slide != controls_slide:
+		controls_slide = next_slide
+		dirty = true
+	var next_spin := move_toward(spin_tween,1.0 if spin_open else 0.0,delta*6.5)
+	if next_spin!=spin_tween:
+		spin_tween = next_spin
+		dirty = true
 	while return_progress.size()<sim.pocketed_balls.size():
 		return_progress.append(-Physics.DROP_TIME*1.8)
 	for i in range(return_progress.size()):
@@ -179,11 +197,11 @@ func _begin(id: int,p: Vector2) -> void:
 	travelled = 0.0
 	if placing and AIM_RECT.has_point(p):
 		gesture = "place"
-	elif Rect2(POWER_RECT.position-Vector2(side_extra,0),POWER_RECT.size).has_point(p) and not placing:
+	elif Rect2(POWER_RECT.position+Vector2(side_left_delta,0),POWER_RECT.size).has_point(p) and not placing:
 		gesture = "power"
 		power_grab = p.y-POWER_TOP
 		power = 0.0
-	elif Rect2(FINE_RECT.position+Vector2(side_extra,0),FINE_RECT.size).has_point(p) and not placing:
+	elif Rect2(FINE_RECT.position+Vector2(side_right_delta,0),FINE_RECT.size).has_point(p) and not placing:
 		gesture = "fine"
 	elif not placing and _cue_hit(p):
 		gesture = "cue_pending"
@@ -426,13 +444,18 @@ func _mark(p: Vector2,r: float,n: Vector3,color: Color,ratio: float) -> void:
 	draw_colored_polygon(points,color)
 
 func _draw_spin_layer() -> void:
-	if not spin_open:
+	if spin_tween<=0.0:
 		return
-	spin_layer.draw_rect(Rect2(-position,screen_size),Color(0.01,0.02,0.035,0.76))
-	var size := Vector2.ONE*SPIN_RADIUS*2.0
-	spin_layer.draw_texture_rect(BALL_SHADOW,Rect2(SPIN_CENTER-size*0.58+Vector2(5,12),size*1.16),false)
-	spin_layer.draw_texture_rect(SPIN_TEXTURE,Rect2(SPIN_CENTER-size*0.5,size),false)
-	spin_layer.draw_arc(SPIN_CENTER+spin*SPIN_RADIUS,31,0,TAU,80,Color("#ef2335"),9,true)
+	var t := smoothstep(0.0,1.0,spin_tween)
+	spin_layer.draw_rect(Rect2(-position,screen_size),Color(0.01,0.02,0.035,0.76*t))
+	var centre := SPIN_RECT.get_center().lerp(SPIN_CENTER,t)
+	var radius := lerpf(23.0,SPIN_RADIUS,t)
+	var size := Vector2.ONE*radius*2.0
+	spin_layer.draw_texture_rect(BALL_SHADOW,Rect2(centre-size*0.58+Vector2(5,12),size*1.16),false)
+	spin_layer.draw_texture_rect(SPIN_TEXTURE,Rect2(centre-size*0.5,size),false)
+	spin_layer.draw_arc(centre+spin*radius,lerpf(4.5,31.0,t),0,TAU,80,Color("#ef2335"),lerpf(2.4,9.0,t),true)
+	if t>0.8:
+		spin_layer.draw_string(font,Vector2(585,84),"CUE SPIN",HORIZONTAL_ALIGNMENT_LEFT,-1,22,Color(1,1,1,t))
 
 func _aim() -> void:
 	var origin: Vector2 = sim.balls[0].pos
@@ -470,8 +493,10 @@ func _center_label(p: Vector2,s: String,size: int,color: Color=TEXT) -> void:
 	_label(p-Vector2(w*0.5,0),s,size,color)
 
 func _hud() -> void:
-	draw_texture_rect(SIDE_LEFT,Rect2(-44-side_extra,142,72,440),false)
-	draw_texture_rect(SIDE_RIGHT,Rect2(1260+side_extra,142,72,440),false)
+	var left_shift := side_left_delta-controls_slide*(screen_size.x*0.12+75.0)
+	var right_shift := side_right_delta+controls_slide*(screen_size.x*0.12+75.0)
+	draw_texture_rect(SIDE_LEFT,Rect2(-44+left_shift,142,72,440),false)
+	draw_texture_rect(SIDE_RIGHT,Rect2(1260+right_shift,142,72,440),false)
 	_label(Vector2(130,29),"YOU",19)
 	_label(Vector2(804,29),"PRACTICE",19)
 	_center_label(Vector2(612,30),"BREAK & DISH",19,Color("#f5e4ba"))
@@ -482,17 +507,20 @@ func _hud() -> void:
 	for i in range(48):
 		var y := 171.0+fposmod(i*8.125+wheel_offset,390.0)
 		var fade := clampf(minf(y-171.0,561.0-y)/48.0,0.0,1.0)
-		draw_line(Vector2(1212+AIM_SHIFT+side_extra,y),Vector2(1246+AIM_SHIFT+side_extra,y),Color(0.04,0.07,0.11,fade),3.5,true)
-		draw_line(Vector2(1213+AIM_SHIFT+side_extra,y-2),Vector2(1245+AIM_SHIFT+side_extra,y-2),Color(0.74,0.82,0.90,fade*0.65),1.5,true)
-	var cue_rect := Rect2(51+POWER_SHIFT-side_extra,POWER_TOP+POWER_TRAVEL*power,17,390)
+		draw_line(Vector2(1212+AIM_SHIFT+right_shift,y),Vector2(1246+AIM_SHIFT+right_shift,y),Color(0.04,0.07,0.11,fade),3.5,true)
+		draw_line(Vector2(1213+AIM_SHIFT+right_shift,y-2),Vector2(1245+AIM_SHIFT+right_shift,y-2),Color(0.74,0.82,0.90,fade*0.65),1.5,true)
+	var cue_rect := Rect2(51+POWER_SHIFT+left_shift,POWER_TOP+POWER_TRAVEL*power,17,390)
+	if power>0.0:
+		var fill_height := POWER_TRAVEL*power
+		draw_texture_rect_region(POWER_FILL,Rect2(49+POWER_SHIFT+left_shift,POWER_TOP,22,fill_height),Rect2(0,0,POWER_FILL.get_width(),POWER_FILL.get_height()*power))
 	# Crop the moving miniature cue to the recessed channel.
 	var visible_height := maxf(0.0,POWER_TOP+POWER_TRAVEL-cue_rect.position.y)
 	if visible_height>0.0:
 		var portion := visible_height/cue_rect.size.y
 		draw_texture_rect_region(POWER_CUE,Rect2(cue_rect.position,Vector2(cue_rect.size.x,visible_height)),Rect2(0,0,POWER_CUE.get_width(),POWER_CUE.get_height()*portion))
 
-	_center_label(Vector2(60+POWER_SHIFT-side_extra,604),"%d%%" % roundi(power*100.0) if power>0.0 else "POWER",15,Color("#dfd5bd"))
-	_center_label(Vector2(1228+AIM_SHIFT+side_extra,604),"AIM",15,Color("#c1d0dd"))
+	if show_diagnostics:
+		_center_label(Vector2(60+POWER_SHIFT+left_shift,604),"%d%%" % roundi(power*100.0),15,Color("#dfd5bd"))
 	_center_label(Vector2(1195,51),"RESET",18)
 	_center_label(Vector2(93,679),"RACK" if drill else "SHOT LAB",15,Color("#d8e4f0"))
 	_center_label(Vector2(1187,681),"STATS ON" if show_diagnostics else "STATS",15,Color("#d8e4f0"))

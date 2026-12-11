@@ -67,7 +67,7 @@ func _run() -> void:
 	await process_frame
 	scene.drill = true
 	scene._reset()
-	var x: float = -8.0-scene.side_extra
+	var x: float = -8.0+scene.side_left_delta
 	scene._begin(0,Vector2(x,330))
 	scene._end(0,Vector2(x,330),false)
 	check(scene.stroke_left==0.0,"power track tap does not fire")
@@ -88,7 +88,7 @@ func _run() -> void:
 		scene._end(0,tip-Vector2(105.0*power,0),false)
 		check(absf(scene.stroke_power-power)<0.0001 and scene.stroke_left>0.0,"direct cue release %.0f%%" % (power*100))
 	scene._reset()
-	var wheel := Vector2(1296+scene.side_extra,300)
+	var wheel := Vector2(1296+scene.side_right_delta,300)
 	scene._begin(0,wheel)
 	scene._drag(0,wheel+Vector2(0,100))
 	scene._end(0,wheel+Vector2(0,100),false)
