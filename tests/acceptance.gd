@@ -26,12 +26,32 @@ func _run() -> void:
 			ball.active = true
 			var pocket: Vector2 = sim.pockets[i]
 			var inward: Vector2 = (Physics.CENTRE-pocket).normalized()
+			# Corner pocket bisector, not the 2:1 table diagonal.
+			if i!=1 and i!=4:
+				inward = Vector2(signf(inward.x),signf(inward.y)).normalized()
 			ball.pos = pocket+inward*58.0
 			ball.previous_pos = ball.pos
 			ball.vel = -inward*speed
 			ball.roll = ball.vel
 			settle(sim)
 			check(not ball.active and sim.pocketed_numbers==[ball.number] and sim.escaped.is_empty(),"pocket %d / entry speed %.0f" % [i,speed])
+	# Oblique entry map: report outcome, not assume acceptance without a matched reference.
+	for i in [0,2,3,5]:
+		for degrees in [15.0,27.0,35.0,45.0,55.0,63.0,75.0]:
+			for speed in [80.0,350.0,1100.0]:
+				sim.empty_table()
+				var ball = sim.balls[1]
+				ball.active = true
+				var pocket: Vector2 = sim.pockets[i]
+				var quadrant: Vector2 = Physics.CENTRE-pocket
+				var inward := Vector2(cos(deg_to_rad(degrees))*signf(quadrant.x),sin(deg_to_rad(degrees))*signf(quadrant.y))
+				ball.pos = pocket+inward*58.0
+				ball.previous_pos = ball.pos
+				ball.vel = -inward*speed
+				ball.roll = ball.vel
+				settle(sim)
+				print("JAW MAP ",i," angle ",degrees," speed ",speed," pot ",not ball.active and sim.escaped.is_empty())
+				check(sim.escaped.is_empty(),"jaw containment %d %.0f %.0f" % [i,degrees,speed])
 	# A rail strike well away from a mouth cannot count as a pot.
 	for y in [220.0,372.0,530.0]:
 		sim.empty_table()

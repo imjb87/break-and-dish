@@ -34,3 +34,6 @@ Reference colour workflow measured median material midtones: lineup teal #016988
 
 ### Seventh internal pass — independent validation
 Power track is drag-relative and taps no longer fire accidentally. New acceptance tests exercise all six pockets at three entry speeds, solid cushion contacts, both shooting gestures at five power settings, fine aim and spin selection. Independent holdout from a separate public Miniclip topspin GIF tests whether the fitted rolling model generalises. The source cue and angular state are unknown, so this is diagnostic rather than a claim of parity. Release criteria still require controlled reference shots at known force, independent pocket-jaw comparisons and physical Android frame pacing.
+
+### Eighth internal pass — pocket geometry test correction
+The seventh pass exposed eight failures for corner shots aimed from the 2:1 table diagonal (about 27 degrees), while all touch controls and middle pockets passed. Corrected the direct-entry fixture to use the actual corner-mouth bisector (45 degrees) and added an 84-case oblique jaw map with a containment gate. Oblique pot/rejection results remain diagnostic until corresponding reference footage is obtained; no geometry was silently widened to make the tests pass. Independent holdout runs before acceptance so its diagnostic is available even if a later gate fails.
