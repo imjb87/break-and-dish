@@ -45,7 +45,10 @@ func _initialize() -> void:
 			var old := vertical_spin(false,tip,separation)
 			var improved := vertical_spin(true,tip,separation)
 			print("SPIN COMPARISON vertical tip=",tip," separation=",separation," old=",old," new=",improved)
-			if old*tip>=0.0 or improved*tip>=0.0 or absf(improved)<absf(old)*1.12:
+			# User feedback rejects v0.9's excessive response. Require a modest
+			# improvement over v0.8, not the previous aggressive minimum.
+			var extra := absf(improved)-absf(old)
+			if old*tip>=0.0 or improved*tip>=0.0 or extra<1.0 or extra>10.0:
 				failures += 1
 	for tip in [-0.8,0.8]:
 		var old := side_spin(false,tip)
