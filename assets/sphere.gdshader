@@ -3,6 +3,8 @@ render_mode unshaded;
 uniform sampler2D numbers : filter_linear, repeat_disable;
 uniform int ball_kind = 0;
 uniform float ball_number = 0.0;
+uniform vec3 pocket_clip = vec3(0.0,0.0,-1.0);
+uniform float pocket_occlusion = 0.0;
 uniform vec3 axis_x = vec3(1.0,0.0,0.0);
 uniform vec3 axis_y = vec3(0.0,1.0,0.0);
 uniform vec3 axis_z = vec3(0.0,0.0,1.0);
@@ -61,5 +63,10 @@ void fragment(){
 	float strip2 = exp(-pow((q.x+0.09)/0.18,2.0)-pow((q.y+0.43)/0.045,2.0));
 	color+=vec3(1.0,0.98,0.94)*(0.52*spec+0.16*spec2+0.44*strip1+0.30*strip2);
 	float alpha=(1.0-smoothstep(0.91,1.0,d))*tint.a;
-	COLOR=vec4(color,alpha);
+	if(pocket_clip.z>0.0){
+		float edge=length(q+pocket_clip.xy);
+		float visible=1.0-smoothstep(pocket_clip.z-0.035,pocket_clip.z+0.035,edge);
+		alpha*=mix(1.0,visible,pocket_occlusion);
+	}
+	COLOR=vec4(color*tint.rgb,alpha);
 }
