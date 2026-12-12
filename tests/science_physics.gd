@@ -22,6 +22,43 @@ func _initialize() -> void:
 	white.roll = white.vel
 	sim._cloth_step(white,0.2)
 	check(absf(white.vel.x-(300.0-0.2*Physics.CLOTH_ROLL_MU*Physics.GRAVITY))<0.01,"rolling deceleration in metric units")
+	# Compare complete stopping distances and time against closed-form results.
+	var distances_ok := true
+	var stop_ok := true
+	var split_ok := true
+	var a_roll := Physics.CLOTH_ROLL_MU*Physics.GRAVITY
+	for speed in [2.0,15.0,45.0,100.0,200.0]:
+		white.vel = Vector2(speed,0)
+		white.roll = white.vel
+		white.side = 0.0
+		var stop_time: float = speed/a_roll
+		var expected: float = speed*speed/(2.0*a_roll)
+		var distance: Vector2 = Physics._cloth_step(white,stop_time+0.1)
+		distances_ok = distances_ok and absf(distance.x-expected)<0.002
+		stop_ok = stop_ok and white.vel==Vector2.ZERO and white.roll==Vector2.ZERO
+		sim.empty_table()
+		white = sim.balls[0]
+		white.pos = Physics.CENTRE
+		white.previous_pos = white.pos
+		white.vel = Vector2(speed,0)
+		white.roll = white.vel
+		for tick in range(2400):
+			if not sim.moving():
+				break
+			sim.advance(Physics.STEP)
+		split_ok = split_ok and not sim.moving() and absf(sim.shot_distance-expected)<0.02 and absf(white.pos.x-Physics.CENTRE.x-expected)<0.03
+		print("SCIENCE ROLL STOP speed ",speed," expected distance ",expected," simulated distance ",sim.shot_distance)
+	check(distances_ok,"rolling displacement integrates exactly to rest, including sub-threshold speeds")
+	check(stop_ok,"rolling stops without reversing or retaining velocity")
+	check(split_ok,"fixed-step rolling matches analytic stopping distances")
+	# A centre strike initially skids, then rolls to rest.
+	white.vel = Vector2(180,0)
+	white.roll = Vector2.ZERO
+	var skid_time := 180.0/(3.5*Physics.CLOTH_SLIDE_MU*Physics.GRAVITY)
+	var roll_speed := 180.0*5.0/7.0
+	var expected_total := (180.0+roll_speed)*0.5*skid_time+roll_speed*roll_speed/(2.0*a_roll)
+	var actual: Vector2 = Physics._cloth_step(white,skid_time+roll_speed/a_roll+0.1)
+	check(absf(actual.x-expected_total)<0.005 and white.vel==Vector2.ZERO,"complete centre-ball skid and roll matches analytic distance")
 	# A sideways component of horizontal rotation yields a curved skid path.
 	white.vel = Vector2(300,0)
 	white.roll = Vector2(0,200)
