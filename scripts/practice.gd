@@ -101,6 +101,9 @@ var cloth_grain: ImageTexture
 var cue_shadow_texture: ImageTexture
 var table_sprite: Sprite2D
 var background_layer: Node2D
+const World3DRenderer = preload("res://scripts/table_world_3d.gd")
+var spatial_renderer: Node2D
+var use_spatial := false
 const TABLE_MATERIAL = preload("res://assets/table_material.gdshader")
 const WHITE_SETUP_RECT := Rect2(960,19.5,72,29.5)
 
@@ -122,6 +125,14 @@ func _ready() -> void:
 	table_mat.set_shader_parameter("grain",cloth_grain)
 	table_sprite.material = table_mat
 	add_child(table_sprite)
+	# Keep the legacy render path for headless regression tests and F4 comparison.
+	if DisplayServer.get_name()!="headless":
+		spatial_renderer = World3DRenderer.new()
+		spatial_renderer.z_index = -1
+		add_child(spatial_renderer)
+		spatial_renderer.setup(sim,cloth_grain,CUE_LENGTH)
+		use_spatial = true
+		table_sprite.hide()
 	for i in range(16):
 		ball_sprites.append(_make_sphere())
 	for i in range(16):
@@ -158,6 +169,8 @@ func _layout() -> void:
 	side_left_delta = minf(86.0,screen_size.x*0.11-position.x+8.0)
 	side_right_delta = maxf(-95.0,screen_size.x*0.89-position.x-1296.0)
 	background_layer.queue_redraw()
+	if spatial_renderer!=null:
+		spatial_renderer.layout(screen_size)
 	dirty = true
 
 func _process(delta: float) -> void:
@@ -254,11 +267,20 @@ func _input(event: InputEvent) -> void:
 			_reset()
 		elif event.keycode == KEY_F3:
 			show_diagnostics = not show_diagnostics
+		elif event.keycode == KEY_F4 and spatial_renderer!=null:
+			set_spatial_rendering(not use_spatial)
 		elif not sim.moving() and not placing and pointer == -2:
 			if event.keycode == KEY_LEFT:
 				angle -= 0.002
 			elif event.keycode == KEY_RIGHT:
 				angle += 0.002
+
+func set_spatial_rendering(enabled: bool) -> void:
+	use_spatial = enabled and spatial_renderer!=null
+	table_sprite.visible = not use_spatial
+	if spatial_renderer!=null:
+		spatial_renderer.visible = use_spatial
+	dirty = true
 
 func _menu_rect() -> Rect2:
 	return Rect2(-8.0+side_left_delta-27.0,14,54,54)
@@ -474,14 +496,14 @@ func _draw() -> void:
 		return
 	if not editor_mode:
 		draw_texture_rect_region(UI_TEXTURE,Rect2(-80,0,1440,54),Rect2(0,0,UI_TEXTURE.get_width(),UI_TEXTURE.get_height()*76.0/720.0))
-	_draw_break_zone()
-	_draw_pickup()
 	_draw_return()
-	_draw_cue_shadow()
-	for ball in sim.balls:
-		if ball.active:
-			_ball_shadow(sim.render_position(ball),ball.radius,1.0)
-		# A descending ball cannot cast its normal bed shadow through the slate.
+	if not use_spatial:
+		_draw_break_zone()
+		_draw_pickup()
+		_draw_cue_shadow()
+		for ball in sim.balls:
+			if ball.active:
+				_ball_shadow(sim.render_position(ball),ball.radius,1.0)
 	_hud()
 	if editor_mode and selected_number>=0 and gesture=="editor_place" and AIM_RECT.has_point(previous):
 		draw_circle(previous,Physics.RADIUS,Color(1.0,1.0,1.0,0.4),false,2.0,true)
@@ -675,6 +697,10 @@ func _sync_spheres() -> void:
 		else:
 			sprite.hide()
 		index += 1
+	if use_spatial:
+		spatial_renderer.sync(self)
+		for legacy in ball_sprites:
+			legacy.hide()
 	for i in range(return_sprites.size()):
 		var sprite := return_sprites[i]
 		if i>=return_progress.size() or i>=sim.return_numbers.size() or return_progress[i]<0.0:
@@ -780,6 +806,8 @@ func _draw_spin_layer() -> void:
 		spin_layer.draw_string(font,Vector2(585,84),"CUE SPIN",HORIZONTAL_ALIGNMENT_LEFT,-1,22,Color(1,1,1,t))
 
 func _aim() -> void:
+	if use_spatial:
+		return
 	if sim.moving() or not sim.balls[0].active or placing or gesture=="white_drag" or spin_open:
 		return
 	var origin: Vector2 = sim.balls[0].pos
