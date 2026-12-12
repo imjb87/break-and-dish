@@ -1,0 +1,206 @@
+extends Node2D
+## Experimental spatial renderer. The measured planar solver remains authoritative.
+const Physics = preload("res://scripts/pool_physics.gd")
+const S := 1.0/Physics.PX_PER_METRE
+const TABLE_SHADER = preload("res://assets/table_3d.gdshader")
+const BALL_SHADER = preload("res://assets/ball_3d.gdshader")
+const CUE_SHADER = preload("res://assets/cue_3d.gdshader")
+const TABLE_ART = preload("res://assets/table.svg")
+const CUE_ART = preload("res://assets/power_cue.svg")
+const NUMBERS = preload("res://assets/numbers.svg")
+const PICKUP_ART = preload("res://assets/white_pickup.svg")
+var view: SubViewport
+var image: Sprite2D
+var camera: Camera3D
+var world: Node3D
+var surface: ShaderMaterial
+var balls: Array[MeshInstance3D] = []
+var wells: Array[MeshInstance3D] = []
+var cue: MeshInstance3D
+
+static func point(p: Vector2,h: float=0.0) -> Vector3:
+	return Vector3((p.x-640.0)*S,h*S,(p.y-360.0)*S)
+
+func setup(sim,grain: Texture2D,cue_length: float) -> void:
+	view = SubViewport.new()
+	view.size = Vector2i(1280,720)
+	view.own_world_3d = true
+	view.transparent_bg = true
+	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(view)
+	world = Node3D.new()
+	view.add_child(world)
+	image = Sprite2D.new()
+	image.centered = false
+	image.texture = view.get_texture()
+	add_child(image)
+	var environment := WorldEnvironment.new()
+	environment.environment = Environment.new()
+	environment.environment.background_mode = Environment.BG_CLEAR_COLOR
+	environment.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.environment.ambient_light_color = Color(0.86,0.91,1.0)
+	environment.environment.ambient_light_energy = 0.68
+	world.add_child(environment)
+	camera = Camera3D.new()
+	world.add_child(camera)
+	camera.position = Vector3(0,3.5,0)
+	camera.look_at(Vector3.ZERO,Vector3(0,0,-1))
+	camera.set_orthogonal(720.0*S,0.01,6.0)
+	camera.current = true
+	var key := DirectionalLight3D.new()
+	world.add_child(key)
+	key.position = Vector3(-0.9,2.5,-1.1)
+	key.look_at(Vector3.ZERO)
+	key.light_color = Color(1.0,0.97,0.91)
+	key.light_energy = 0.70
+	key.shadow_enabled = true
+	key.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	key.directional_shadow_max_distance = 5.0
+	key.shadow_bias = 0.025
+	key.shadow_normal_bias = 0.3
+	var fill := DirectionalLight3D.new()
+	world.add_child(fill)
+	fill.position = Vector3(1.1,2.3,-0.4)
+	fill.look_at(Vector3.ZERO)
+	fill.light_energy = 0.19
+	fill.light_color = Color(0.85,0.93,1.0)
+	surface = ShaderMaterial.new()
+	surface.shader = TABLE_SHADER
+	surface.set_shader_parameter("artwork",TABLE_ART)
+	surface.set_shader_parameter("grain",grain)
+	surface.set_shader_parameter("pickup_art",PICKUP_ART)
+	var slab := PlaneMesh.new()
+	slab.size = Vector2(1280.0,720.0)*S
+	_mesh(slab,surface)
+	# Closed raised profiles use the existing visible cushion polygon,
+	# not new collision coordinates. The 2D solver is untouched.
+	var top := PackedVector2Array([Vector2(175,113),Vector2(180,122),Vector2(186,128),Vector2(194,131),Vector2(204,132),Vector2(584,132),Vector2(594,131),Vector2(603,127),Vector2(611,120),Vector2(618,110),Vector2(175,110)])
+	var left := PackedVector2Array([Vector2(141,147),Vector2(150,152),Vector2(156,158),Vector2(159,166),Vector2(160,176),Vector2(160,568),Vector2(159,578),Vector2(156,586),Vector2(150,592),Vector2(141,597)])
+	for flip_x in [false,true]:
+		for flip_y in [false,true]:
+			_cushion(top,flip_x,flip_y,false)
+		_cushion(left,flip_x,false,true)
+	var liner := StandardMaterial3D.new()
+	liner.albedo_color = Color("#181a1d")
+	liner.roughness = 0.93
+	liner.cull_mode = BaseMaterial3D.CULL_DISABLED
+	for pocket in sim.pockets:
+		var cylinder := CylinderMesh.new()
+		cylinder.top_radius = Physics.pocket_opening(pocket)*S
+		cylinder.bottom_radius = cylinder.top_radius
+		cylinder.height = Physics.POCKET_FLOOR_DEPTH*S
+		cylinder.radial_segments = 48
+		cylinder.rings = 1
+		cylinder.cap_top = false
+		cylinder.cap_bottom = true
+		var well := _mesh(cylinder,liner)
+		well.position = point(pocket,-Physics.POCKET_FLOOR_DEPTH*0.5)
+		wells.append(well)
+	var sphere := SphereMesh.new()
+	sphere.radius = 1.0
+	sphere.height = 2.0
+	sphere.radial_segments = 32
+	sphere.rings = 16
+	for i in range(16):
+		var material := ShaderMaterial.new()
+		material.shader = BALL_SHADER
+		material.set_shader_parameter("numbers",NUMBERS)
+		balls.append(_mesh(sphere,material))
+	var cue_material := ShaderMaterial.new()
+	cue_material.shader = CUE_SHADER
+	cue_material.set_shader_parameter("cue_art",CUE_ART)
+	cue = _mesh(_cue_mesh(cue_length),cue_material)
+
+func _mesh(mesh: Mesh,material: Material) -> MeshInstance3D:
+	var instance := MeshInstance3D.new()
+	instance.mesh = mesh
+	instance.material_override = material
+	world.add_child(instance)
+	return instance
+
+func _cushion(source: PackedVector2Array,flip_x: bool,flip_y: bool,side: bool) -> void:
+	var polygon := PackedVector2Array()
+	var top: Array[Vector3] = []
+	for p in source:
+		var h := lerpf(16.0,8.0,clampf((p.x-141.0)/19.0 if side else (p.y-110.0)/22.0,0.0,1.0))
+		var mapped := Vector2(1280.0-p.x if flip_x else p.x,744.0-p.y if flip_y else p.y)
+		polygon.append(mapped)
+		top.append(point(mapped,h))
+	var indices := Geometry2D.triangulate_polygon(polygon)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for index in indices:
+		st.set_normal(Vector3.UP)
+		st.add_vertex(top[index])
+	for i in range(top.size()):
+		var j := (i+1)%top.size()
+		var a := top[i]
+		var b := top[j]
+		var c := point(polygon[i])
+		var d := point(polygon[j])
+		var normal := Vector3(b.z-a.z,0.0,a.x-b.x).normalized()
+		for vertex in [a,b,d,a,d,c]:
+			st.set_normal(normal)
+			st.add_vertex(vertex)
+	_mesh(st.commit(),surface)
+
+func _cue_mesh(length_px: float) -> ArrayMesh:
+	# Profile derived from the same SVG dimensions including the rubber nub.
+	var profile := [Vector2(1.0,2.1),Vector2(2.1,2.5),Vector2(4.3,2.5),Vector2(9,2.5),Vector2(229,4.82),Vector2(384.8,6.47),Vector2(386.15,6.47),Vector2(386.8,5.8),Vector2(386.81,3.85),Vector2(387.95,3.85),Vector2(389.25,2.55)]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(profile.size()-1):
+		for j in range(24):
+			for v in [Vector2i(i,j),Vector2i(i+1,j),Vector2i(i+1,j+1),Vector2i(i,j),Vector2i(i+1,j+1),Vector2i(i,j+1)]:
+				var ring: Vector2 = profile[v.x]
+				var theta := TAU*float(v.y)/24.0
+				var normal := Vector3(cos(theta),0,sin(theta))
+				st.set_normal(normal)
+				st.set_uv(Vector2(0.5+normal.x*ring.y/17.0*0.97,ring.x/390.0))
+				st.add_vertex(Vector3(normal.x*ring.y,ring.x,normal.z*ring.y)*(length_px*S/390.0))
+	# End caps: sample well within the artwork so the bumper stays opaque.
+	for end in [0,profile.size()-1]:
+		var ring: Vector2 = profile[end]
+		for j in range(24):
+			for k in [-1,j,j+1]:
+				var theta := TAU*float(k)/24.0
+				var radial := Vector2.ZERO if k==-1 else Vector2(cos(theta),sin(theta))*ring.y
+				st.set_normal(Vector3.DOWN if end==0 else Vector3.UP)
+				st.set_uv(Vector2(0.5+radial.x/17.0*0.90,ring.x/390.0))
+				st.add_vertex(Vector3(radial.x,ring.x,radial.y)*(length_px*S/390.0))
+	return st.commit()
+
+func layout(logical_size: Vector2) -> void:
+	view.size = Vector2i(maxi(1,roundi(logical_size.x)),maxi(1,roundi(logical_size.y)))
+	camera.size = float(view.size.y)*S
+	image.position = Vector2(640,360)-Vector2(view.size)*0.5
+	view.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+func sync(scene) -> void:
+	for i in range(balls.size()):
+		var ball = scene.sim.balls[i]
+		var mesh := balls[i]
+		mesh.visible = ball.active or ball.drop>0.0
+		if not mesh.visible:
+			continue
+		var p: Vector2 = scene.sim.render_position(ball) if ball.active else ball.pos
+		var depth: float = 0.0 if ball.active else ball.drop_depth
+		mesh.position = point(p,ball.radius-depth)
+		mesh.scale = Vector3.ONE*ball.radius*S
+		var material := mesh.material_override as ShaderMaterial
+		material.set_shader_parameter("ball_kind",ball.kind)
+		material.set_shader_parameter("ball_number",float(ball.number))
+		material.set_shader_parameter("axis_x",ball.orientation.x)
+		material.set_shader_parameter("axis_y",ball.orientation.y)
+		material.set_shader_parameter("axis_z",ball.orientation.z)
+	var dir := Vector2.from_angle(scene.angle)
+	var tip: Vector2 = scene.sim.balls[0].pos-dir*(Physics.WHITE_RADIUS+(6.0 if scene.stroke_left<=0.0 else 0.0)+scene.power*240.0)
+	cue.visible = not scene.sim.moving() and scene.sim.balls[0].active and not scene.placing and scene.gesture!="white_drag" and not scene.spin_open
+	var backwards := Vector3(-dir.x,0,-dir.y)
+	var sideways := Vector3(dir.y,0,-dir.x)
+	cue.transform = Transform3D(Basis(sideways,backwards,sideways.cross(backwards)),point(tip,Physics.WHITE_RADIUS))
+	surface.set_shader_parameter("break_wash",scene._break_zone_visible())
+	surface.set_shader_parameter("pickup",scene._white_pickup_visible())
+	surface.set_shader_parameter("pickup_position",scene.sim.balls[0].pos)
+	surface.set_shader_parameter("pickup_radius",Physics.WHITE_RADIUS*5.5)
+	view.render_target_update_mode = SubViewport.UPDATE_ONCE
