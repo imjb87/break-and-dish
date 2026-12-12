@@ -174,8 +174,12 @@ func _run() -> void:
 		scene._end(0,tip-Vector2(105.0*power,0),false)
 		check(scene.stroke_left==0.0 and not scene.sim.moving(),"cue release cannot shoot %.0f%%" % (power*100))
 	scene._reset()
+	# The power bar must retain priority if the extended cue crosses it.
+	# Grab an exposed section above that control, outside the aim rectangle.
+	check(scene.sim.place_white(Vector2(340,155)),"exposed cue fixture placement")
 	var cue_grab: Vector2 = scene.sim.balls[0].pos-Vector2(250,0)
 	scene._begin(0,cue_grab)
+	check(scene.gesture=="aim","exposed cue initiates aiming")
 	scene._drag(0,cue_grab+Vector2(0,60))
 	scene._end(0,cue_grab+Vector2(0,60),false)
 	check(absf(scene.angle)>0.1 and scene.stroke_left==0.0,"cue can be dragged to aim outside the playing area")
