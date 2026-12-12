@@ -5,7 +5,7 @@ void fragment(){
 	vec4 c=texture(TEXTURE,UV);
 	vec2 p=UV*vec2(1280.0,720.0);
 	float pigment=smoothstep(0.10,0.22,min(c.g,c.b)-c.r);
-	float inside=step(141.0,p.x)*step(p.x,1139.0)*step(113.0,p.y)*step(p.y,631.0);
+	float inside=step(141.0,p.x)*step(p.x,1139.0)*step(110.0,p.y)*step(p.y,634.0);
 	float fine=texture(grain,p/91.0).r-0.5;
 	float fibre=texture(grain,(p+vec2(37.0,19.0))/vec2(136.0,68.0)).r-0.5;
 	c.rgb+=vec3((fine*0.065+fibre*0.025)*pigment*inside);
@@ -14,7 +14,7 @@ void fragment(){
 	vec2 q=vec2(min(abs(p.x-145.0),abs(p.x-1135.0)),min(abs(p.y-117.0),abs(p.y-627.0)));
 	float lum=dot(c.rgb,vec3(0.2126,0.7152,0.0722));
 	float chroma=max(max(c.r,c.g),c.b)-min(min(c.r,c.g),c.b);
-	float metal=smoothstep(0.37,0.51,lum)*(1.0-smoothstep(0.045,0.10,chroma))*(1.0-step(39.0,max(q.x,q.y)));
+	float metal=smoothstep(0.26,0.43,lum)*(1.0-smoothstep(0.045,0.10,chroma))*(1.0-step(62.0,max(q.x,q.y)));
 	// Mirror the grain orientation with each casting, following the diagonal
 	// from the outer corner toward the pocket. Broad reflection plus micrograin.
 	vec2 local=vec2(p.x<640.0?p.x-145.0:1135.0-p.x,p.y<372.0?p.y-117.0:627.0-p.y);
@@ -26,8 +26,8 @@ void fragment(){
 	float soft=exp(-pow((u-8.0)/29.0,2.0));
 	c.rgb+=metal*(vec3(streak*0.11+micro*0.028)+vec3(0.10,0.105,0.115)*lobe*soft);
 	// Low-sheen HPL: subtle fine stippling, not a decorative ridge.
-	float frame=step(107.0,p.x)*step(p.x,1173.0)*step(79.0,p.y)*step(p.y,665.0);
-	float rail=(1.0-step(141.0,p.x)*step(p.x,1139.0)*step(113.0,p.y)*step(p.y,631.0))*frame;
+	float frame=step(84.0,p.x)*step(p.x,1196.0)*step(56.0,p.y)*step(p.y,688.0);
+	float rail=(1.0-step(141.0,p.x)*step(p.x,1139.0)*step(110.0,p.y)*step(p.y,634.0))*frame;
 	float laminate=rail*(1.0-smoothstep(0.03,0.075,chroma))*smoothstep(0.09,0.13,lum)*(1.0-smoothstep(0.23,0.31,lum));
 	c.rgb+=vec3(fine*0.022+fibre*0.009)*laminate;
 	COLOR=vec4(clamp(c.rgb,vec3(0.0),vec3(1.0)),c.a);
