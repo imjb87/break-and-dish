@@ -54,4 +54,24 @@ func _initialize() -> void:
 	print("REFERENCE TRACE RMSE ",rmse," normalized width, equivalent pixels ",rmse*492.0)
 	if rmse>0.045:
 		failed = true
+	# User's 25428.mp4, 59.1–60.3 seconds, after the final top-cushion rebound.
+	# Cue-ball centres measured from the half-resolution 1205x540 footage,
+	# projected onto the straight motion direction and scaled to the logical bed.
+	var tail := [0.0,8.3047,15.9252,23.2043,30.2838,36.3377,42.9470,48.3456,53.6588,58.8578,62.8605,66.9773,70.5099]
+	sim.empty_table()
+	white = sim.balls[0]
+	white.pos = Physics.CENTRE
+	white.previous_pos = white.pos
+	white.vel = Vector2(83.659,0)
+	white.roll = white.vel
+	var tail_error := 0.0
+	for i in range(1,tail.size()):
+		for step in range(24):
+			sim.advance(Physics.STEP)
+		var travel: float = white.pos.x-Physics.CENTRE.x
+		tail_error += pow(travel-tail[i],2.0)
+	var tail_rmse := sqrt(tail_error/float(tail.size()-1))
+	print("USER RECORDING TAIL RMSE ",tail_rmse," logical pixels")
+	if tail_rmse>3.0:
+		failed = true
 	quit(1 if failed else 0)
