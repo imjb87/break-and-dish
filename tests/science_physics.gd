@@ -78,7 +78,7 @@ func _initialize() -> void:
 	white.roll = white.vel
 	white.side = 0.0
 	Physics._rail_impulse(white,Vector2.DOWN,false)
-	var rail := white.vel.y
+	var rail: float = white.vel.y
 	check(white.roll.distance_to(white.vel)>1.0,"cushion preserves residual slip rather than forcing instant rolling")
 	white.vel = Vector2(0,-700)
 	white.roll = white.vel
