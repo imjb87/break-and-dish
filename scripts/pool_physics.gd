@@ -215,9 +215,10 @@ func strike(direction: Vector2, power: float, spin: Vector2 = Vector2.ZERO) -> b
 static func shot_speed(power: float) -> float:
 	var x := clampf(power,0.0,1.0)
 	# Screen-recording calibration: marker travel, not coloured track height.
-	# Low power remains extrapolated below the lowest usable observed pull.
+	# Below the lowest measured pull, use a gentler progressive response so
+	# delicate positional shots remain useful. Keep all measured anchors intact.
 	if x <= 0.36:
-		return 580.0*pow(x/0.36,1.8)
+		return 580.0*pow(x/0.36,1.35)
 	if x <= 0.47:
 		return lerpf(580.0,820.0,(x-0.36)/0.11)
 	if x <= 0.77:
