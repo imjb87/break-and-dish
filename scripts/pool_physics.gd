@@ -71,6 +71,9 @@ const CAPTURE := 18.0
 const CORNER_CAPTURE := 24.0
 const CORNER_GATE := 30.5
 const SIDE_GATE := 15.0
+# Cavity diameters must not exceed the chord between the jaw ends.
+const CORNER_OPENING := 24.0
+const MIDDLE_OPENING := 22.0
 
 enum Kind { WHITE, RED, YELLOW, BLACK }
 
@@ -598,7 +601,7 @@ func _capture(ball: Ball) -> void:
 		escaped.append(ball.kind)
 
 static func pocket_opening(pocket: Vector2) -> float:
-	return 29.0 if absf(pocket.x-CENTRE.x)<1.0 else 31.4
+	return MIDDLE_OPENING if absf(pocket.x-CENTRE.x)<1.0 else CORNER_OPENING
 
 static func pocket_centre_limit(ball: Ball) -> float:
 	# The full sphere must fit inside the drawn pocket boundary, not 65% of it.
