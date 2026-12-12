@@ -15,9 +15,9 @@ const ROLL_DAMPING := 0.139
 const ROLL_RESTITUTION := 0.654
 const SLIDE := 600.0
 # Spin response is independent of the established linear shot-power curve.
-const DRAW_GAIN := 2.25
-const FOLLOW_GAIN := 2.18
-const VERTICAL_SPIN_GRIP := 0.10
+const DRAW_GAIN := 2.12
+const FOLLOW_GAIN := 2.05
+const VERTICAL_SPIN_GRIP := 0.035
 const SIDE_GAIN := 1.0
 const SIDE_DECAY := 90.0
 const SIDE_CUSHION_TRANSFER := 0.25
