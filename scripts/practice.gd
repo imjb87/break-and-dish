@@ -604,6 +604,7 @@ func _sphere(sprite: Sprite2D,p: Vector2,r: float,kind: int,number: int,rotation
 	material.set_shader_parameter("axis_y",rotation.y)
 	material.set_shader_parameter("axis_z",rotation.z)
 	material.set_shader_parameter("pocket_clip",Vector3(0.0,0.0,-1.0))
+	material.set_shader_parameter("corner_throat",Vector4.ZERO)
 	material.set_shader_parameter("pocket_slate_plane",2.0)
 	material.set_shader_parameter("pocket_mouth",Vector2.ZERO)
 	material.set_shader_parameter("pocket_mouth_width",0.0)
@@ -643,7 +644,10 @@ func _sync_spheres() -> void:
 			var opening_radius := Physics.pocket_opening(ball.drop_target)
 			material.set_shader_parameter("pocket_clip",Vector3(clip_offset.x,clip_offset.y,opening_radius/(apparent_radius+0.5)))
 			var inward := Physics._pocket_inward(ball.drop_target)
-			var mouth_width: float = Physics.SIDE_GATE+ball.radius if absf(ball.drop_target.x-Physics.CENTRE.x)<1.0 else opening_radius*0.68
+			var scale_px := apparent_radius+0.5
+			if absf(ball.drop_target.x-Physics.CENTRE.x)>=1.0:
+				material.set_shader_parameter("corner_throat",Vector4(Physics.CORNER_THROAT_HALF_WIDTH/scale_px,Physics.CORNER_THROAT_JAW_DEPTH/scale_px,Physics.CORNER_THROAT_CAP/scale_px,Physics.CORNER_THROAT_RECESS/ball.radius))
+			var mouth_width: float = Physics.SIDE_GATE+ball.radius if absf(ball.drop_target.x-Physics.CENTRE.x)<1.0 else Physics.CORNER_THROAT_HALF_WIDTH
 			# Only the above-slate portion of a ball still crossing the throat
 			# may extend beyond the circular aperture. Once the ball fits
 			# within the well, it must never reappear over the cloth.
