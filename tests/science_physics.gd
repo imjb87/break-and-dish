@@ -155,6 +155,37 @@ func _initialize() -> void:
 	var running := angled_rail(-600.0,false)
 	check(running>reverse,"running side retains more tangential speed than reverse side")
 	check(angled_rail(600.0,true)<running,"jaw and rail responses remain distinct")
+	# Pocket descent begins with the actual incoming velocity and spin.
+	sim.empty_table()
+	var pocket: Vector2 = sim.pockets[1]
+	var falling = sim.balls[1]
+	falling.active = true
+	falling.pos = pocket+Vector2(0,8)
+	falling.vel = Vector2(60,-100)
+	falling.roll = falling.vel
+	falling.side = 40.0
+	sim._pot(falling,pocket)
+	var initial_pos: Vector2 = falling.pos
+	var initial_orientation: Basis = falling.orientation
+	check(falling.drop_velocity==Vector2(60,-100) and falling.drop_omega.length()>0.0,"pocket retains entry momentum and spin")
+	Physics._pocket_step(falling,0.02)
+	check(absf(falling.drop_depth-0.5*Physics.GRAVITY*0.02*0.02)<0.001,"pocket vertical displacement follows gravity")
+	check(falling.pos.distance_to(initial_pos+Vector2(60,-100)*0.02)<0.001,"pocket lateral travel retains entry angle")
+	check(not falling.orientation.is_equal_approx(initial_orientation),"ball continues rotating while falling")
+	var first_depth: float = falling.drop_depth
+	Physics._pocket_step(falling,0.02)
+	check(absf(falling.drop_depth-4.0*first_depth)<0.001,"fall accelerates rather than following linear animation")
+	# Faster entry hits the liner and dissipates energy rather than
+	# following the same path as a gentle pot.
+	falling.pos = pocket
+	falling.drop_velocity = Vector2(1800,0)
+	Physics._pocket_step(falling,0.02)
+	check(falling.drop_velocity.x<0.0 and falling.drop_velocity.length()<1800.0,"hard pot rebounds from liner with energy loss")
+	for tick in range(240):
+		if falling.drop<=0.0:
+			break
+		Physics._pocket_step(falling,Physics.STEP)
+	check(falling.drop<=0.0 and absf(falling.drop_depth-Physics.DROP_DEPTH)<0.01,"pocket descent terminates at physical channel depth")
 	# Validate complete physical-profile shots (including high speed break).
 	sim.rack()
 	check(sim.strike(Vector2.RIGHT,1.0),"physical profile accepts break")
