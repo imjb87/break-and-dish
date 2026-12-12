@@ -6,6 +6,8 @@ func _initialize() -> void:
 
 func _capture() -> void:
 	var scene = load("res://scenes/practice.tscn").instantiate()
+	scene.match_mode = false
+	scene.editor_mode = true
 	root.add_child(scene)
 	await process_frame
 	await process_frame

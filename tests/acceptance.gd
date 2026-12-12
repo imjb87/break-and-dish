@@ -167,6 +167,8 @@ func _run() -> void:
 		check(not white.active and sim.potted.has(Physics.Kind.WHITE) and sim.escaped.is_empty(),"central white scratch top=%s" % top)
 	# Test actual scene gesture entry points, rather than only the physics class.
 	var scene = load("res://scenes/practice.tscn").instantiate()
+	scene.match_mode = false
+	scene.editor_mode = true
 	root.add_child(scene)
 	await process_frame
 	scene.drill = true

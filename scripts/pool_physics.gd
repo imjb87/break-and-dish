@@ -137,6 +137,13 @@ var pockets := PackedVector2Array([
 var rails: Array[PackedVector2Array] = []
 var accumulator := 0.0
 var first_contact := -1
+var break_crossed: Dictionary = {}
+var shot_pot_numbers: Array[int] = []
+var escaped_numbers: Array[int] = []
+var rail_contacts: Dictionary = {}
+var initial_rails: Dictionary = {}
+var touching: Array[int] = []
+var touching_violation := false
 var potted: Array[int] = []
 var escaped: Array[int] = []
 var cushion_after_contact := false
@@ -268,6 +275,13 @@ func _clear_shot() -> void:
 	first_contact = -1
 	potted.clear()
 	escaped.clear()
+	break_crossed.clear()
+	shot_pot_numbers.clear()
+	escaped_numbers.clear()
+	rail_contacts.clear()
+	initial_rails.clear()
+	touching.clear()
+	touching_violation = false
 	cushion_after_contact = false
 	shot_distance = 0.0
 	shot_time = 0.0
@@ -284,6 +298,20 @@ func strike(direction: Vector2, power: float, spin: Vector2 = Vector2.ZERO) -> b
 	if moving() or not balls[0].active or direction.is_zero_approx() or power <= 0:
 		return false
 	_clear_shot()
+	for i in range(balls.size()):
+		var ball := balls[i]
+		if not ball.active:
+			continue
+		var sides: Array[int] = []
+		if absf(ball.pos.x-LEFT-ball.radius)<0.15: sides.append(0)
+		if absf(ball.pos.x-RIGHT+ball.radius)<0.15: sides.append(1)
+		if absf(ball.pos.y-TOP-ball.radius)<0.15: sides.append(2)
+		if absf(ball.pos.y-BOTTOM+ball.radius)<0.15: sides.append(3)
+		initial_rails[ball.number] = sides
+		if i>0 and ball.pos.distance_to(balls[0].pos)<=ball.radius+WHITE_RADIUS+0.15:
+			touching.append(i)
+			if direction.normalized().dot((ball.pos-balls[0].pos).normalized())>0.001:
+				touching_violation = true
 	last_power = clampf(power,0.0,1.0)
 	var speed := shot_speed(power)
 	balls[0].vel = direction.normalized()*speed
@@ -412,6 +440,8 @@ func _step() -> void:
 		_integrate(STEP)
 	for i in range(balls.size()):
 		balls[i].previous_pos = start_positions[i]
+		if i>0 and balls[i].pos.x+balls[i].radius<=CENTRE.x:
+			break_crossed[balls[i].number] = true
 
 func _integrate(dt: float) -> void:
 	shot_time += dt
@@ -625,6 +655,20 @@ func _jaw_hit(origin: Vector2,dir: Vector2,distance: float,radius: float) -> Vec
 	var hit := _rail_hit(origin,dir,distance,radius,true)
 	return Vector3(hit.x,hit.y,hit.z)
 
+func _record_rail(ball: Ball, normal: Vector2) -> void:
+	if first_contact<0 and touching.is_empty():
+		return
+	var side := 0
+	if absf(normal.x)>=absf(normal.y):
+		side = 0 if normal.x>0 else 1
+	else:
+		side = 2 if normal.y>0 else 3
+	if not rail_contacts.has(ball.number):
+		rail_contacts[ball.number] = []
+	if not rail_contacts[ball.number].has(side):
+		rail_contacts[ball.number].append(side)
+	cushion_after_contact = true
+
 func _sweep_cushions(ball: Ball,_dt: float) -> void:
 	# Skip only if both ends are safely inside the radius-inset bed.
 	var safe := Rect2(LEFT+ball.radius+0.01,TOP+ball.radius+0.01,RIGHT-LEFT-2.0*ball.radius-0.02,BOTTOM-TOP-2.0*ball.radius-0.02)
@@ -659,6 +703,7 @@ func _sweep_cushions(ball: Ball,_dt: float) -> void:
 		return
 	ball.pos = start+delta/distance*hit.z+n*0.002
 	_rail_impulse(ball,n,hit.w>0.5)
+	_record_rail(ball,n)
 	if ball.kind==Kind.WHITE:
 		white_rail_hits += 1
 	if first_contact!=-1:
@@ -690,6 +735,7 @@ func _sweep_cushions(ball: Ball,_dt: float) -> void:
 		if ball.vel.dot(n)>=0.0:
 			break
 		_rail_impulse(ball,n,next.w>0.5)
+		_record_rail(ball,n)
 		if ball.kind==Kind.WHITE:
 			white_rail_hits += 1
 	ball.jaw_time = 0.0
@@ -757,6 +803,7 @@ func _capture(ball: Ball) -> void:
 		ball.active = false
 		ball.vel = Vector2.ZERO
 		escaped.append(ball.kind)
+		escaped_numbers.append(ball.number)
 
 static func pocket_opening(pocket: Vector2) -> float:
 	return MIDDLE_OPENING if absf(pocket.x-CENTRE.x)<1.0 else CORNER_OPENING
@@ -930,6 +977,7 @@ func _commit_pot(ball: Ball) -> void:
 		return
 	ball.drop_committed = true
 	potted.append(ball.kind)
+	shot_pot_numbers.append(ball.number)
 	return_numbers.append(ball.number)
 	if ball.kind != Kind.WHITE:
 		pocketed_balls.append(ball.kind)
@@ -1079,6 +1127,7 @@ func _physical_cushion_overlap(ball: Ball) -> void:
 	ball.pos += n*(ball.radius-dist+0.001)
 	if ball.vel.dot(n)<0.0:
 		_rail_impulse(ball,n,is_jaw)
+		_record_rail(ball,n)
 		if ball.kind==Kind.WHITE:
 			white_rail_hits += 1
 		if first_contact!=-1:
@@ -1106,9 +1155,11 @@ func _cushions(ball: Ball) -> void:
 			if physical_contacts:
 				var jaw := absf(rail[0].x-rail[1].x)>0.01 and absf(rail[0].y-rail[1].y)>0.01
 				_rail_impulse(ball,n,jaw)
+				_record_rail(ball,n)
 				if first_contact != -1:
 					cushion_after_contact = true
 				continue
+			_record_rail(ball,n)
 			var rolling := (ball.vel-ball.roll).length_squared()<=9.0
 			var restitution := ROLL_RESTITUTION if rolling else RAIL_RESTITUTION
 			# Empirical oblique cushion loss from the recorded rebound sequence.

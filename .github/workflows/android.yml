@@ -75,6 +75,8 @@ jobs:
         run: godot --headless --path . --script res://tests/holdout_trace.gd
       - name: Pocket and control acceptance
         run: godot --headless --path . --script res://tests/acceptance.gd
+      - name: International pass-and-play rules
+        run: godot --headless --path . --script res://tests/international_match.gd
       - name: Native Jolt rigid-body experiments
         run: godot --headless --path . --script res://tests/jolt_lab.gd
       - name: Capture actual rendered game screenshots

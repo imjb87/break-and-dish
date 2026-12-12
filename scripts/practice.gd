@@ -93,7 +93,17 @@ var cue_layer: Node2D
 var hand_layer: Node2D
 const HAND_TEXTURE = preload("res://assets/ball_in_hand.svg")
 const PICKUP_TEXTURE = preload("res://assets/white_pickup.svg")
-var editor_mode := true
+var editor_mode := false
+var match_mode := true
+const Match = preload("res://scripts/international_match.gd")
+var referee := Match.new()
+var pending_respots: Array[int] = []
+var last_clock_second := -1
+const TAKE_BREAK := Rect2(380,64,250,36)
+const GIVE_BREAK := Rect2(650,64,250,36)
+const NEXT_FRAME := Rect2(500,64,280,36)
+const CALL_RED := Rect2(475,64,150,36)
+const CALL_YELLOW := Rect2(655,64,150,36)
 var palette_yellow := false
 var selected_number := -1
 var palette_sprites: Array[Sprite2D] = []
@@ -159,6 +169,8 @@ func _ready() -> void:
 	spin_layer.draw.connect(_draw_spin_layer)
 	get_viewport().size_changed.connect(_layout)
 	_layout()
+	if match_mode:
+		referee.reset_frame(0)
 
 func _layout() -> void:
 	screen_size = get_viewport_rect().size
@@ -174,6 +186,8 @@ func _layout() -> void:
 	dirty = true
 
 func _process(delta: float) -> void:
+	if match_mode:
+		_tick_match(delta)
 	var target_slide := 1.0 if sim.moving() or not sim.balls[0].active or _white_pickup_visible() else 0.0
 	var next_slide := move_toward(controls_slide,target_slide,delta*5.5)
 	if next_slide != controls_slide:
@@ -210,6 +224,8 @@ func _process(delta: float) -> void:
 		power = stroke_power*stroke_left/STROKE_TIME
 		if stroke_left<=0.0:
 			if sim.strike(stroke_direction,stroke_power,stroke_spin):
+				if match_mode:
+					referee.begin_shot(sim)
 				break_placement = false
 				ball_in_hand = false
 			spin = Vector2.ZERO
@@ -218,10 +234,17 @@ func _process(delta: float) -> void:
 	if sim.moving():
 		sim.advance(delta)
 		dirty = true
+	if match_mode and referee.phase==Match.Phase.SHOT and not sim.moving():
+		pending_respots = referee.resolve(sim)
+		_respot_match_objects()
+		if referee.phase==Match.Phase.RECOVERY:
+			_apply_match_placement()
+		if referee.phase!=Match.Phase.AIM:
+			_cancel_match_input()
 	if was_moving and not sim.moving():
 		trace_angle = INF
 		dirty = true
-	if not sim.moving() and not sim.balls[0].active:
+	if not sim.moving() and not sim.balls[0].active and (not match_mode or referee.phase==Match.Phase.RECOVERY):
 		var slot: int = sim.return_numbers.find(0)
 		var ready := slot<0 # An escape recovery has no return animation.
 		if slot>=0 and slot<return_progress.size() and return_progress[slot]>=1.0:
@@ -231,12 +254,15 @@ func _process(delta: float) -> void:
 			if slot>=0 and slot<return_progress.size():
 				return_progress.remove_at(slot)
 			white_return_hold = 0.0
-			break_placement = false
+			break_placement = match_mode and referee.placement==2
 			ball_in_hand = true
 			hand_hint_consumed = false
 			placing = false
 			trace_angle = INF
 			dirty = true
+	if match_mode and referee.phase==Match.Phase.RECOVERY and sim.balls[0].active and pending_respots.is_empty():
+		_apply_match_placement()
+		referee.ready(referee.message)
 	if dirty or show_diagnostics:
 		_sync_spheres()
 		guide_layer.queue_redraw()
@@ -263,7 +289,7 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion:
 		_drag(-1,to_local(event.position))
 	elif event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_R:
+		if event.keycode == KEY_R and not match_mode:
 			_reset()
 		elif event.keycode == KEY_F3:
 			show_diagnostics = not show_diagnostics
@@ -286,7 +312,7 @@ func _menu_rect() -> Rect2:
 	return Rect2(-8.0+side_left_delta-27.0,14,54,54)
 
 func _spin_rect() -> Rect2:
-	return Rect2(1296.0+side_right_delta-32.5,12,65,64) if editor_mode else SPIN_RECT
+	return Rect2(1296.0+side_right_delta-32.5,12,65,64) if editor_mode or match_mode else SPIN_RECT
 
 func _reset_rect() -> Rect2:
 	return Rect2(1296.0+side_right_delta-30.0,85,60,50) if editor_mode else RESET_RECT
@@ -294,12 +320,16 @@ func _reset_rect() -> Rect2:
 func _begin(id: int,p: Vector2) -> void:
 	if pointer != -2:
 		return
+	if match_mode and _match_tap(p):
+		return
+	if match_mode and referee.phase!=Match.Phase.AIM:
+		return
 	if spin_open:
 		pointer = id
 		gesture = "spin"
 		_set_spin(p)
 		return
-	if _menu_rect().has_point(p):
+	if not match_mode and _menu_rect().has_point(p):
 		editor_mode = not editor_mode
 		selected_number = -1
 		dirty = true
@@ -333,7 +363,7 @@ func _begin(id: int,p: Vector2) -> void:
 			gesture = "editor_place"
 			previous = p
 			return
-	if not editor_mode and _reset_rect().has_point(p):
+	if not match_mode and not editor_mode and _reset_rect().has_point(p):
 		_reset()
 		return
 	if sim.moving() or not sim.balls[0].active or stroke_left>0.0:
@@ -363,6 +393,8 @@ func _begin(id: int,p: Vector2) -> void:
 
 func _drag(id: int,p: Vector2) -> void:
 	if pointer != id:
+		return
+	if match_mode and referee.phase!=Match.Phase.AIM:
 		return
 	if gesture == "spin":
 		_set_spin(p)
@@ -398,6 +430,9 @@ func _drag(id: int,p: Vector2) -> void:
 func _end(id: int,p: Vector2,cancelled: bool) -> void:
 	if pointer != id:
 		return
+	if match_mode and referee.phase!=Match.Phase.AIM:
+		_cancel_match_input()
+		return
 	if gesture == "editor_place":
 		if not cancelled and AIM_RECT.has_point(p):
 			var slot: int = sim.return_numbers.find(selected_number)
@@ -418,7 +453,7 @@ func _end(id: int,p: Vector2,cancelled: bool) -> void:
 		return
 	if not cancelled:
 		_drag(id,p)
-		if gesture == "power" and power>0.012 and travelled>5.0:
+		if gesture == "power" and power>0.012 and travelled>5.0 and (not match_mode or _match_can_shoot()):
 			stroke_power = power
 			stroke_spin = spin
 			stroke_direction = Vector2.from_angle(angle)
@@ -494,7 +529,7 @@ func _panel(rect: Rect2,color: Color,rounding: int=12,border: Color=Color.TRANSP
 func _draw() -> void:
 	if font == null:
 		return
-	if not editor_mode:
+	if not editor_mode and not match_mode:
 		draw_texture_rect_region(UI_TEXTURE,Rect2(-80,0,1440,54),Rect2(0,0,UI_TEXTURE.get_width(),UI_TEXTURE.get_height()*76.0/720.0))
 	_draw_return()
 	if not use_spatial:
@@ -517,7 +552,7 @@ func _draw() -> void:
 
 # Break placement remains active until a shot is actually struck.
 func _placement_available() -> bool:
-	return (break_placement or ball_in_hand) and sim.balls[0].active and not sim.moving() and stroke_left<=0.0 and not placing and not spin_open and spin_tween<0.01 and selected_number<0
+	return (not match_mode or referee.phase==Match.Phase.AIM) and (break_placement or ball_in_hand) and sim.balls[0].active and not sim.moving() and stroke_left<=0.0 and not placing and not spin_open and spin_tween<0.01 and selected_number<0
 
 func _hand_visible() -> bool:
 	return _placement_available() and pointer==-2 and not hand_hint_consumed
@@ -714,6 +749,8 @@ func _sync_spheres() -> void:
 		sprite.hide()
 	for sprite in hud_sprites:
 		sprite.hide()
+	if match_mode:
+		return
 	if editor_mode:
 		for i in range(8):
 			var number := (i+9 if i<7 else 8) if palette_yellow else i+1
@@ -803,6 +840,8 @@ func _draw_spin_layer() -> void:
 func _aim() -> void:
 	if use_spatial:
 		return
+	if match_mode and referee.phase!=Match.Phase.AIM:
+		return
 	if sim.moving() or not sim.balls[0].active or placing or gesture=="white_drag" or spin_open:
 		return
 	var origin: Vector2 = sim.balls[0].pos
@@ -816,6 +855,8 @@ func _aim() -> void:
 	cue_layer.draw_set_transform(Vector2.ZERO)
 
 func _draw_guide() -> void:
+	if match_mode and referee.phase!=Match.Phase.AIM:
+		return
 	if sim.moving() or not sim.balls[0].active or placing or gesture=="white_drag" or stroke_left>0.0 or spin_open or selected_number>=0:
 		return
 	var origin: Vector2 = sim.balls[0].pos
@@ -854,7 +895,9 @@ func _hud() -> void:
 	var right_shift := side_right_delta+controls_slide*(screen_size.x*0.12+75.0)
 	draw_texture_rect(SIDE_LEFT,Rect2(-34+left_shift,174,52,402),false)
 	draw_texture_rect(SIDE_RIGHT,Rect2(1260+right_shift,151,72,440),false)
-	if editor_mode:
+	if match_mode:
+		_draw_match_hud()
+	elif editor_mode:
 		draw_texture_rect(EDITOR_TEXTURE,EDITOR_RECT,false)
 		_center_label(Vector2(640,14),"Tap or drag the balls to set up a shot",13,Color("#dddde3"))
 		_center_label(Vector2(668,39),"9 – 15" if palette_yellow else "1 – 8",13)
@@ -870,17 +913,18 @@ func _hud() -> void:
 		_label(Vector2(804,21),"PRACTICE",14)
 		_center_label(Vector2(612,22),"BREAK & DISH",14,Color("#f5e4ba"))
 		_center_label(Vector2(612,40),"FREE PLAY",11,Color("#b8c9dc"))
-	var menu := _menu_rect()
-	_panel(menu,Color("#2588c7") if editor_mode else Color("#263e55"),10,Color("#b1b8c7"))
-	for i in range(3):
-		var y := menu.position.y+15.0+i*12.0
-		draw_line(Vector2(menu.position.x+13.0,y),Vector2(menu.end.x-13.0,y),Color.WHITE,3,true)
+	if not match_mode:
+		var menu := _menu_rect()
+		_panel(menu,Color("#2588c7") if editor_mode else Color("#263e55"),10,Color("#b1b8c7"))
+		for i in range(3):
+			var y := menu.position.y+15.0+i*12.0
+			draw_line(Vector2(menu.position.x+13.0,y),Vector2(menu.end.x-13.0,y),Color.WHITE,3,true)
 	var spin_centre := _spin_rect().get_center()
-	if editor_mode:
+	if editor_mode or match_mode:
 		draw_circle(spin_centre+Vector2(0,2),34,Color("#090d16"),true,-1,true)
 		draw_circle(spin_centre,32,Color("#8c8996"),true,-1,true)
 		draw_circle(spin_centre,30,Color("#252630"),true,-1,true)
-	var spin_size := 27.0 if editor_mode else 19.0
+	var spin_size := 27.0 if editor_mode or match_mode else 19.0
 	draw_texture_rect(SPIN_TEXTURE,Rect2(spin_centre-Vector2.ONE*spin_size,Vector2.ONE*spin_size*2.0),false)
 	draw_arc(_spin_rect().get_center()+spin*(spin_size-1.0),4.5,0,TAU,24,Color("#dd2638"),2.4,true)
 	# The static shell and controls are textured once; only moving parts are drawn here.
@@ -902,5 +946,130 @@ func _hud() -> void:
 
 	if show_diagnostics:
 		_center_label(Vector2(60+POWER_SHIFT+left_shift,604),"%d%%" % roundi(power*100.0),15,Color("#dfd5bd"))
-	if not editor_mode:
+	if not editor_mode and not match_mode:
 		_center_label(Vector2(1195,37),"RESET",14)
+
+
+
+func _cancel_match_input() -> void:
+	pointer = -2
+	gesture = ""
+	power = 0.0
+	spin = Vector2.ZERO
+	spin_open = false
+	stroke_left = 0.0
+	dirty = true
+
+func _tick_match(delta: float) -> void:
+	if referee.phase!=Match.Phase.AIM:
+		return
+	var second := ceili(referee.clock)
+	if referee.tick(delta):
+		_cancel_match_input()
+		referee.timeout()
+		if referee.phase==Match.Phase.RECOVERY:
+			_apply_match_placement()
+		dirty = true
+	if second!=ceili(referee.clock) or last_clock_second!=second:
+		last_clock_second = ceili(referee.clock)
+		dirty = true
+
+func _apply_match_placement() -> void:
+	ball_in_hand = referee.placement>0
+	break_placement = referee.placement==2
+	if break_placement and sim.balls[0].active and sim.balls[0].pos.x>Physics.BAULK:
+		var old_slot: int = sim.return_numbers.find(0)
+		if sim.respot_white() and old_slot>=0 and old_slot<return_progress.size():
+			return_progress.remove_at(old_slot)
+	hand_hint_consumed = false
+	placing = false
+	trace_angle = INF
+	dirty = true
+
+func _respot_match_objects() -> void:
+	pending_respots.sort_custom(func(a: int,b: int) -> bool:
+		var rank_a := 0 if a==8 else (1 if a<8 else 2)
+		var rank_b := 0 if b==8 else (1 if b<8 else 2)
+		return rank_a<rank_b)
+	for number in pending_respots.duplicate():
+		var slot: int = sim.return_numbers.find(number)
+		var placed := false
+		for direction in [1,-1]:
+			for offset in range(0,720):
+				if sim.place_object(number,Vector2(880.0+offset*direction,Physics.CENTRE.y)):
+					placed = true
+					break
+			if placed:
+				break
+		if placed:
+			if slot>=0 and slot<return_progress.size():
+				return_progress.remove_at(slot)
+			pending_respots.erase(number)
+	trace_angle = INF
+	dirty = true
+
+func _match_can_shoot() -> bool:
+	if not pending_respots.is_empty():
+		return false
+	if referee.breaking or referee.groups[referee.player]!=Match.OPEN or referee.nomination!=Match.OPEN:
+		return true
+	for i in range(1,sim.balls.size()):
+		var ball = sim.balls[i]
+		if ball.active and ball.pos.distance_to(sim.balls[0].pos)<=ball.radius+Physics.WHITE_RADIUS+0.15:
+			referee.message = "Touching ball • nominate a colour"
+			dirty = true
+			return false
+	return true
+
+func _match_tap(p: Vector2) -> bool:
+	if referee.phase==Match.Phase.BREAK_CHOICE:
+		if TAKE_BREAK.has_point(p) or GIVE_BREAK.has_point(p):
+			referee.choose_break(TAKE_BREAK.has_point(p))
+			_reset()
+		return true
+	if referee.phase==Match.Phase.FRAME_OVER:
+		if NEXT_FRAME.has_point(p):
+			referee.reset_frame(1-referee.breaker)
+			_reset()
+		return true
+	if referee.phase!=Match.Phase.AIM:
+		return true
+	if not referee.breaking and referee.groups[referee.player]==Match.OPEN:
+		if CALL_RED.has_point(p) or CALL_YELLOW.has_point(p):
+			var chosen := Physics.Kind.RED if CALL_RED.has_point(p) else Physics.Kind.YELLOW
+			referee.nomination = Match.OPEN if referee.nomination==chosen else chosen
+			dirty = true
+			return true
+	return false
+
+func _match_button(rect: Rect2, caption: String, selected: bool=false) -> void:
+	_panel(rect,Color("#304e63") if selected else Color("#172632"),8,Color("#92a8b7") if selected else Color("#455866"))
+	_center_label(rect.get_center()+Vector2(0,5),caption,15)
+
+func _draw_match_hud() -> void:
+	for i in range(2):
+		var x := 130.0 if i==0 else 810.0
+		var rect := Rect2(x,6,340,48)
+		var active := i==referee.player and referee.phase!=Match.Phase.FRAME_OVER
+		_panel(rect,Color("#203648") if active else Color("#17212b"),9,Color("#9fb9ca") if active else Color("#364653"))
+		_label(Vector2(x+13,25),"PLAYER %d" % (i+1),17)
+		var group: int = referee.groups[i]
+		var detail := "OPEN TABLE" if group==Match.OPEN else ("%s • %d LEFT" % ["REDS" if group==Physics.Kind.RED else "YELLOWS",referee.colour_left(sim,group)])
+		if group!=Match.OPEN and referee.colour_left(sim,group)==0:
+			detail = "ON THE BLACK"
+		var tint := MUTED if group==Match.OPEN else (Color("#ef777b") if group==Physics.Kind.RED else Color("#f2d46b"))
+		_label(Vector2(x+13,43),detail,13,tint)
+		_center_label(Vector2(x+307,37),str(referee.scores[i]),28)
+	var clock_colour := Color("#ff6868") if referee.clock<=5.0 else TEXT
+	_panel(Rect2(574,4,132,50),Color("#111b24"),10)
+	_center_label(Vector2(640,31),str(ceili(referee.clock)) if referee.phase==Match.Phase.AIM else "—",28,clock_colour)
+	_center_label(Vector2(640,46),"SHOT CLOCK",10,MUTED)
+	_center_label(Vector2(640,674),referee.message,18)
+	if referee.phase==Match.Phase.BREAK_CHOICE:
+		_match_button(TAKE_BREAK,"P%d: TAKE BREAK" % (referee.choice_player+1))
+		_match_button(GIVE_BREAK,"GIVE BREAK BACK")
+	elif referee.phase==Match.Phase.FRAME_OVER:
+		_match_button(NEXT_FRAME,"PLAYER %d WINS • NEXT FRAME" % (referee.winner+1))
+	elif referee.phase==Match.Phase.AIM and not referee.breaking and referee.groups[referee.player]==Match.OPEN:
+		_match_button(CALL_RED,"CALL RED",referee.nomination==Physics.Kind.RED)
+		_match_button(CALL_YELLOW,"CALL YELLOW",referee.nomination==Physics.Kind.YELLOW)

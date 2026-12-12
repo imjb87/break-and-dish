@@ -281,7 +281,7 @@ func sync(scene) -> void:
 		material.set_shader_parameter("axis_z",ball.orientation.z)
 	var dir := Vector2.from_angle(scene.angle)
 	var tip: Vector2 = scene.sim.balls[0].pos-dir*(Physics.WHITE_RADIUS+(6.0 if scene.stroke_left<=0.0 else 0.0)+scene.power*240.0)
-	cue.visible = not scene.sim.moving() and scene.sim.balls[0].active and not scene.placing and scene.gesture!="white_drag" and not scene.spin_open
+	cue.visible = (not scene.match_mode or scene.referee.phase==0) and not scene.sim.moving() and scene.sim.balls[0].active and not scene.placing and scene.gesture!="white_drag" and not scene.spin_open
 	var backwards := Vector3(-dir.x,0,-dir.y)
 	var sideways := Vector3(dir.y,0,-dir.x)
 	# Orthographic aiming: draw the cue above all ball silhouettes, while
