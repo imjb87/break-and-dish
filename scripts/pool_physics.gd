@@ -127,7 +127,10 @@ var continuous_contacts := true
 # Legacy coefficients retained only for the controlled spin regression fixture.
 var enhanced_spin := true
 # Keep the v0.13 profile available for recorded arcade comparisons.
-var physical_contacts := true
+var physical_contacts := true:
+	set(value):
+		physical_contacts = value
+		_build_rails()
 var shot_vertical_tip := 0.0
 var contact_mask := 0
 var pocketed_balls: Array[int] = []
@@ -142,6 +145,30 @@ const CORNER_SHORT := [Vector2(160,176),Vector2(159,166),Vector2(156,158),Vector
 const MIDDLE_LEFT := [Vector2(584,132),Vector2(594,131),Vector2(603,127),Vector2(611,120),Vector2(618,110)]
 
 func _init() -> void:
+	_build_rails()
+	rack()
+
+func _build_rails() -> void:
+	rails.clear()
+	pockets[1] = Vector2(640,110 if physical_contacts else 115)
+	pockets[4] = Vector2(640,634 if physical_contacts else 629)
+	# Recorded Miniclip fixtures have the original arcade geometry. Do not
+	# recalibrate their coefficients against a different UK table shape.
+	if not physical_contacts:
+		for y in [TOP,BOTTOM]:
+			var out: float = -1.0 if y==TOP else 1.0
+			_rail(Vector2(194,y),Vector2(613,y))
+			_rail(Vector2(667,y),Vector2(1086,y))
+			_rail(Vector2(194,y),Vector2(175,y+out*19))
+			_rail(Vector2(613,y),Vector2(622,y+out*19))
+			_rail(Vector2(667,y),Vector2(658,y+out*19))
+			_rail(Vector2(1086,y),Vector2(1105,y+out*19))
+		for x in [LEFT,RIGHT]:
+			var out: float = -1.0 if x==LEFT else 1.0
+			_rail(Vector2(x,166),Vector2(x,578))
+			_rail(Vector2(x,166),Vector2(x+out*19,147))
+			_rail(Vector2(x,578),Vector2(x+out*19,597))
+		return
 	for bottom in [false,true]:
 		var y := BOTTOM if bottom else TOP
 		_rail(Vector2(204,y),Vector2(584,y))
@@ -155,7 +182,6 @@ func _init() -> void:
 		_rail(Vector2(x,176),Vector2(x,568))
 		_add_shoulder(CORNER_SHORT,right,false)
 		_add_shoulder(CORNER_SHORT,right,true)
-	rack()
 
 func _add_shoulder(points: Array,mirror_x: bool,mirror_y: bool) -> void:
 	for i in range(points.size()-1):
@@ -533,7 +559,7 @@ func _capture_throat(ball: Ball) -> void:
 			var outward_speed := -ball.vel.y if from_top else ball.vel.y
 			# A rail-parallel ball must not be sucked into the middle bag.
 			# Commit only after its centre reaches the throat, moving outward.
-			if absf(ball.pos.x-640.0)<=SIDE_GATE and depth<=3.0 and depth>=-25.0 and outward_speed>maxf(1.0,ball.vel.length()*0.12):
+			if absf(ball.pos.x-640.0)<=(SIDE_GATE if physical_contacts else 12.0) and depth<=3.0 and depth>=-25.0 and outward_speed>maxf(1.0,ball.vel.length()*0.12):
 				_pot(ball,pocket)
 				return
 		else:
@@ -555,7 +581,7 @@ func _capture(ball: Ball) -> void:
 		if ball.pos.distance_squared_to(pocket) <= radius*radius and ball.vel.dot(pocket-ball.pos)>0.0:
 			var depth := ball.pos.y-TOP if i<3 else BOTTOM-ball.pos.y
 			if i==1 or i==4:
-				if depth>3.0 or absf(ball.pos.x-640.0)>SIDE_GATE:
+				if depth>3.0 or absf(ball.pos.x-640.0)>(SIDE_GATE if physical_contacts else 12.0):
 					continue
 			else:
 				var horizontal := ball.pos.x-LEFT if i==0 or i==3 else RIGHT-ball.pos.x
