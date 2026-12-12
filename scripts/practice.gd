@@ -11,8 +11,6 @@ const SIDE_LEFT = preload("res://assets/power_track.svg")
 const SIDE_RIGHT = preload("res://assets/aim_track.svg")
 const SPHERE_SHADER = preload("res://assets/sphere.gdshader")
 const NUMBERS = preload("res://assets/numbers.svg")
-const DRILL_RECT := Rect2(-70,640,150,52)
-const DIAG_RECT := Rect2(1200,640,151,52)
 const RESET_RECT := Rect2(1130,12,130,36)
 const AIM_RECT := Rect2(115,80,1050,575)
 const FINE_RECT := Rect2(1248,145,88,460)
@@ -313,13 +311,6 @@ func _begin(id: int,p: Vector2) -> void:
 			gesture = "editor_place"
 			previous = p
 			return
-	if DIAG_RECT.has_point(p):
-		show_diagnostics = not show_diagnostics
-		return
-	if DRILL_RECT.has_point(p):
-		drill = not drill
-		_reset()
-		return
 	if not editor_mode and _reset_rect().has_point(p):
 		_reset()
 		return
@@ -888,9 +879,5 @@ func _hud() -> void:
 
 	if show_diagnostics:
 		_center_label(Vector2(60+POWER_SHIFT+left_shift,604),"%d%%" % roundi(power*100.0),15,Color("#dfd5bd"))
-	_panel(DIAG_RECT,Color("#28435a"),9,Color("#8794a8"))
-	_panel(DRILL_RECT,Color("#28435a"),9,Color("#8794a8"))
 	if not editor_mode:
 		_center_label(Vector2(1195,37),"RESET",14)
-	_center_label(DRILL_RECT.get_center()+Vector2(0,5),"RACK" if drill else "SHOT LAB",15,Color("#d8e4f0"))
-	_center_label(DIAG_RECT.get_center()+Vector2(0,5),"STATS ON" if show_diagnostics else "STATS",15,Color("#d8e4f0"))
