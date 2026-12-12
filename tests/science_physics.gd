@@ -192,6 +192,38 @@ func _initialize() -> void:
 		saw_chute = saw_chute or falling.drop_stage==2
 	check(saw_floor and saw_chute,"ball hits liner floor before entering chute")
 	check(falling.drop<=0.0 and absf(falling.drop_depth-Physics.DROP_DEPTH)<0.01 and sim.pocketed_numbers==[falling.number],"only completed chute descent commits the pot")
+	# Reproduce the low-speed approach at every real throat, rather than
+	# starting the drop already inside the well. Both ball sizes must
+	# stay supported while their centres are outside the aperture.
+	for index in range(6):
+		for number in [0,1]:
+			for speed in [12.0,30.0,60.0]:
+				sim.empty_table()
+				var gentle = sim.balls[number]
+				var centre: Vector2 = sim.pockets[index]
+				var inward: Vector2 = Physics._pocket_inward(centre)
+				var start_distance := 24.5 if index==1 or index==4 else 42.0
+				gentle.active = true
+				gentle.pos = centre+inward*start_distance
+				gentle.previous_pos = gentle.pos
+				gentle.vel = -inward*speed
+				gentle.roll = gentle.vel
+				var entered := false
+				var supported := true
+				var saw_chute := false
+				for tick in range(1200):
+					sim.advance(Physics.STEP)
+					entered = entered or gentle.drop>0.0
+					if gentle.drop>0.0 and gentle.drop_stage==0 and gentle.pos.distance_to(centre)>Physics.pocket_centre_limit(gentle) and (gentle.pos-centre).dot(inward)>0.0 and gentle.drop_velocity.dot(gentle.pos-centre)<=0.0:
+						var gap := clampf(Physics.pocket_opening(centre)-gentle.pos.distance_to(centre),0.0,gentle.radius)
+						var bound := gentle.radius-sqrt(maxf(0.0,gentle.radius*gentle.radius-gap*gap))
+						supported = supported and gentle.drop_depth<=bound+0.1
+					saw_chute = saw_chute or gentle.drop_stage==2
+					if entered and gentle.drop<=0.0:
+						break
+					if not sim.moving():
+						break
+				check(entered and supported and saw_chute and gentle.drop_committed and sim.return_numbers==[gentle.number],"slow throat support pocket %d ball %d speed %.0f" % [index,number,speed])
 	# A fast direct middle shot can rebound out while a slow one falls.
 	for index in [1,4]:
 		sim.empty_table()
