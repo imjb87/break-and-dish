@@ -109,7 +109,8 @@ func _capture() -> void:
 	var mask_ok := await _pocket_mask_check(scene)
 	var depth_ok := await _spatial_pocket_check(scene)
 	var cue_ok := await _spatial_cue_check(scene)
-	quit(0 if result==OK and spin_result==OK and action_result==OK and wide_result==OK and tray_result==OK and power_result==OK and matched_result==OK and hud_result==OK and pickup_result==OK and legacy_result==OK and spatial_ok and mask_ok and depth_ok and cue_ok else 1)
+	var numbers_ok := await _spatial_numbers_check(scene)
+	quit(0 if result==OK and spin_result==OK and action_result==OK and wide_result==OK and tray_result==OK and power_result==OK and matched_result==OK and hud_result==OK and pickup_result==OK and legacy_result==OK and spatial_ok and mask_ok and depth_ok and cue_ok and numbers_ok else 1)
 
 func _pocket_mask_check(scene: Node2D) -> bool:
 	var viewport := SubViewport.new()
@@ -239,3 +240,52 @@ func _spatial_cue_check(scene: Node2D) -> bool:
 				changed += 1
 	print("SPATIAL CUE over-ball pixels changed ",changed," masked alpha ",mask_alpha)
 	return screenshot_ok and above and changed>12 and mask_alpha<0.05
+
+func _spatial_numbers_check(scene: Node2D) -> bool:
+	# Show every actual mesh and its true rotating inlay at game scale.
+	scene._reset()
+	scene.set_process(false)
+	scene.sim.empty_table()
+	scene.placing = true
+	for i in range(scene.sim.balls.size()):
+		var ball = scene.sim.balls[i]
+		ball.active = true
+		ball.pos = Vector2(390.0+float(i%8)*70.0,300.0+float(i/8)*100.0)
+		ball.previous_pos = ball.pos
+		ball.orientation = Basis.IDENTITY
+	scene._sync_spheres()
+	scene.queue_redraw()
+	await process_frame
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var renderer = scene.spatial_renderer
+	var frame: Image = renderer.view.get_texture().get_image()
+	var readable := 0
+	for i in range(1,16):
+		var centre: Vector2 = renderer.camera.unproject_position(renderer.balls[i].position)
+		var dark := 0
+		var light := 0
+		for yy in range(-4,5):
+			for xx in range(-4,5):
+				if Vector2(xx,yy).length()>5.0:
+					continue
+				var pixel := frame.get_pixel(roundi(centre.x)+xx,roundi(centre.y)+yy)
+				var lum := (pixel.r+pixel.g+pixel.b)/3.0
+				if lum<0.35:
+					dark+=1
+				if lum>0.65:
+					light+=1
+		if dark>=3 and light>=8:
+			readable+=1
+		print("BALL INLAY ",scene.sim.balls[i].number," dark ",dark," light ",light)
+	var saved := root.get_texture().get_image().save_png("user://ball_inlays.png")==OK
+	# Retain rotations; not screen-facing text. Test a second angle.
+	for i in range(1,16):
+		scene.sim.balls[i].orientation = Basis.from_euler(Vector3(0.35,-0.28,0.25))
+	scene._sync_spheres()
+	await process_frame
+	await process_frame
+	await RenderingServer.frame_post_draw
+	saved = saved and root.get_texture().get_image().save_png("user://ball_inlays_angled.png")==OK
+	print("BALL INLAYS contrast passed ",readable,"/15")
+	return saved and readable==15
