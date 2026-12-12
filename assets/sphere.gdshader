@@ -98,12 +98,9 @@ void fragment(){
 		float mouth=0.0;
 		// Recessed slate is solid; only reveal the part of the sphere above it.
 		if(corner_throat.x>0.0){
-			float axial=dot(p,pocket_mouth);
-			float lateral=abs(dot(p,vec2(-pocket_mouth.y,pocket_mouth.x)));
-			float cap=max(0.0,axial-corner_throat.y)/corner_throat.z;
-			float shape=length(vec2(lateral/corner_throat.x,cap));
-			float recess=corner_throat.w*(1.0-smoothstep(0.78,1.0,shape))*smoothstep(0.0,4.0*corner_throat.x/24.0416,axial);
-			float recessed_surface=step(0.0,axial)*(1.0-smoothstep(0.985,1.0,shape))*smoothstep(pocket_slate_plane-recess-0.015,pocket_slate_plane-recess+0.015,n.z);
+			float shape=length(p);
+			float recess=corner_throat.w*(1.0-smoothstep(corner_throat.y,corner_throat.x,shape));
+			float recessed_surface=(1.0-smoothstep(corner_throat.x-0.015,corner_throat.x+0.015,shape))*smoothstep(pocket_slate_plane-recess-0.015,pocket_slate_plane-recess+0.015,n.z);
 			aperture=max(aperture,recessed_surface);
 		}
 		if(pocket_allow_mouth){
