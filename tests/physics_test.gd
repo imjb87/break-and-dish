@@ -60,6 +60,17 @@ func _initialize() -> void:
 	var centre_new := side_spin(true,0.0)
 	if absf(centre_old-centre_new)>0.0001 or absf(centre_new)>0.0001:
 		failures += 1
+	# Exercise actual cushion impacts, with identical incoming rolling state.
+	# Firm hits should preserve a greater proportion of normal velocity.
+	var previous_ratio := -1.0
+	for speed in [30.0,60.0,150.0,400.0,900.0]:
+		var ratio := cushion_ratio(speed)
+		print("CUSHION SPEED ",speed," normal rebound ratio ",ratio)
+		if ratio<=0.0 or ratio>=1.0 or ratio<previous_ratio-0.015:
+			failures += 1
+		previous_ratio = ratio
+	if cushion_ratio(900.0)-cushion_ratio(30.0)<0.10:
+		failures += 1
 	sim.rack()
 	sim.strike(Vector2.RIGHT,1.0)
 	for tick in range(2400):
@@ -107,3 +118,14 @@ func side_spin(enhanced: bool,tip: float) -> float:
 		if sim.white_rail_hits>0:
 			return white.vel.x
 	return 0.0
+
+func cushion_ratio(speed: float) -> float:
+	var sim := Physics.new()
+	sim.empty_table()
+	var white = sim.balls[0]
+	white.pos = Vector2(460.0,Physics.TOP+Physics.WHITE_RADIUS-0.05)
+	white.previous_pos = white.pos
+	white.vel = Vector2(0.0,-speed)
+	white.roll = white.vel
+	sim._cushions(white)
+	return white.vel.y/speed
