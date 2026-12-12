@@ -38,7 +38,10 @@ const SIDE_CUSHION_TRANSFER := 0.25
 const SIDE_CUSHION_LIMIT := 0.40
 const SIDE_CUSHION_RETENTION := 0.66
 const MAX_STEPS := 12
-const DROP_TIME := 0.42
+const DROP_DEPTH := RADIUS*4.0 # provisional pocket liner depth below the bed
+const DROP_TIME := sqrt(2.0*DROP_DEPTH/GRAVITY)
+const POCKET_WALL_E := 0.30
+const POCKET_WALL_TANGENT := 0.75
 const STOP_SPEED := 5.0
 const SLOW_ROLL_SPEED := 170.0
 const SLOW_ROLL_DRAG := 44.0
@@ -80,6 +83,10 @@ class Ball extends RefCounted:
 	var drop := 0.0
 	var drop_start := Vector2.ZERO
 	var drop_target := Vector2.ZERO
+	var drop_depth := 0.0
+	var drop_vz := 0.0
+	var drop_velocity := Vector2.ZERO
+	var drop_omega := Vector3.ZERO
 
 	func _init(p: Vector2, k: int, r: float, n: int=0) -> void:
 		pos = p
@@ -334,15 +341,7 @@ func _integrate(dt: float) -> void:
 		ball.previous_pos = ball.pos
 		if not ball.active:
 			if ball.drop>0.0:
-				ball.drop = maxf(0.0,ball.drop-dt)
-				var t := 1.0-ball.drop/DROP_TIME
-				var approach := smoothstep(0.0,0.68,t)
-				var old_pos := ball.pos
-				ball.pos = ball.drop_start.lerp(ball.drop_target,approach)
-				var motion := ball.pos-old_pos
-				if motion.length_squared()>0.00001:
-					var axis := Vector3(-motion.y,motion.x,0.0).normalized()
-					ball.orientation = (Basis(axis,motion.length()/ball.radius)*ball.orientation).orthonormalized()
+				_pocket_step(ball,dt)
 			continue
 		ball.start_vel = ball.vel
 		ball.start_roll = ball.roll
@@ -541,11 +540,40 @@ func _capture(ball: Ball) -> void:
 		ball.vel = Vector2.ZERO
 		escaped.append(ball.kind)
 
+static func pocket_opening(pocket: Vector2) -> float:
+	return 25.0 if absf(pocket.x-CENTRE.x)<1.0 else 31.4
+
+static func _pocket_step(ball: Ball,dt: float) -> void:
+	# The centre has crossed the existing commitment gate. Retain its
+	# horizontal momentum and spin; gravity now accelerates it downward.
+	# The circular liner is an approximation of the hidden pocket cavity.
+	var elapsed := minf(dt,ball.drop)
+	ball.drop_depth = minf(DROP_DEPTH,ball.drop_depth+ball.drop_vz*elapsed+0.5*GRAVITY*elapsed*elapsed)
+	ball.drop_vz += GRAVITY*elapsed
+	ball.pos += ball.drop_velocity*elapsed
+	var offset := ball.pos-ball.drop_target
+	var limit := pocket_opening(ball.drop_target)-ball.radius*0.65
+	# Do not snap a centre entering from outside the liner onto its edge.
+	# Only an outward-moving ball hits the far/side wall.
+	if offset.length()>limit and ball.drop_velocity.dot(offset)>0.0:
+		var normal := offset.normalized()
+		var outward := ball.drop_velocity.dot(normal)
+		ball.pos = ball.drop_target+normal*limit
+		ball.drop_velocity = (ball.drop_velocity-normal*outward)*POCKET_WALL_TANGENT-normal*outward*POCKET_WALL_E
+		ball.drop_omega *= 0.8
+	if ball.drop_omega.length_squared()>0.00001:
+		ball.orientation = (Basis(ball.drop_omega.normalized(),ball.drop_omega.length()*elapsed)*ball.orientation).orthonormalized()
+	ball.drop = maxf(0.0,ball.drop-elapsed)
+
 func _pot(ball: Ball,pocket: Vector2) -> void:
 	ball.active = false
 	ball.drop = DROP_TIME
 	ball.drop_start = ball.pos
 	ball.drop_target = pocket
+	ball.drop_depth = 0.0
+	ball.drop_vz = 0.0
+	ball.drop_velocity = ball.vel
+	ball.drop_omega = _omega(ball)
 	ball.vel = Vector2.ZERO
 	ball.roll = Vector2.ZERO
 	ball.side = 0.0
