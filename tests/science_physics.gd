@@ -168,24 +168,52 @@ func _initialize() -> void:
 	var initial_pos: Vector2 = falling.pos
 	var initial_orientation: Basis = falling.orientation
 	check(falling.drop_velocity==Vector2(60,-100) and falling.drop_omega.length()>0.0,"pocket retains entry momentum and spin")
-	Physics._pocket_step(falling,0.02)
+	sim._pocket_step(falling,0.02)
 	check(absf(falling.drop_depth-0.5*Physics.GRAVITY*0.02*0.02)<0.001,"pocket vertical displacement follows gravity")
 	check(falling.pos.distance_to(initial_pos+Vector2(60,-100)*0.02)<0.001,"pocket lateral travel retains entry angle")
 	check(not falling.orientation.is_equal_approx(initial_orientation),"ball continues rotating while falling")
 	var first_depth: float = falling.drop_depth
-	Physics._pocket_step(falling,0.02)
+	sim._pocket_step(falling,0.02)
 	check(absf(falling.drop_depth-4.0*first_depth)<0.001,"fall accelerates rather than following linear animation")
 	# Faster entry hits the liner and dissipates energy rather than
 	# following the same path as a gentle pot.
 	falling.pos = pocket
 	falling.drop_velocity = Vector2(1800,0)
-	Physics._pocket_step(falling,0.02)
+	sim._pocket_step(falling,0.02)
 	check(falling.drop_velocity.x<0.0 and falling.drop_velocity.length()<1800.0,"hard pot rebounds from liner with energy loss")
-	for tick in range(240):
+	check(sim.pocketed_numbers.is_empty() and sim.return_numbers.is_empty(),"entering the mouth does not commit a pot")
+	var saw_floor := false
+	var saw_chute := false
+	for tick in range(720):
 		if falling.drop<=0.0:
 			break
-		Physics._pocket_step(falling,Physics.STEP)
-	check(falling.drop<=0.0 and absf(falling.drop_depth-Physics.DROP_DEPTH)<0.01,"pocket descent terminates at physical channel depth")
+		sim._pocket_step(falling,Physics.STEP)
+		saw_floor = saw_floor or falling.drop_stage==1
+		saw_chute = saw_chute or falling.drop_stage==2
+	check(saw_floor and saw_chute,"ball hits liner floor before entering chute")
+	check(falling.drop<=0.0 and absf(falling.drop_depth-Physics.DROP_DEPTH)<0.01 and sim.pocketed_numbers==[falling.number],"only completed chute descent commits the pot")
+	# A fast direct middle shot can rebound out while a slow one falls.
+	for index in [1,4]:
+		sim.empty_table()
+		var entry = sim.balls[1]
+		var centre: Vector2 = sim.pockets[index]
+		var inward: Vector2 = Physics._pocket_inward(centre)
+		entry.active = true
+		entry.pos = centre+inward*58.0
+		entry.previous_pos = entry.pos
+		entry.vel = -inward*2500.0
+		entry.roll = entry.vel
+		var entered := false
+		var returned := false
+		for tick in range(720):
+			sim.advance(Physics.STEP)
+			entered = entered or entry.drop>0.0
+			if entered and entry.active:
+				returned = true
+				break
+			if not sim.moving():
+				break
+		check(entered and returned and sim.pocketed_numbers.is_empty() and sim.return_numbers.is_empty(),"hard middle entry rebounds to slate without scoring %d" % index)
 	# Validate complete physical-profile shots (including high speed break).
 	sim.rack()
 	check(sim.strike(Vector2.RIGHT,1.0),"physical profile accepts break")
