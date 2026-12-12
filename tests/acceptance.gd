@@ -223,15 +223,15 @@ func _run() -> void:
 	# Rack starts in baulk; drag directly on white, clamp at baulk, preserve hand until shot.
 	scene.drill = false
 	scene._reset()
-	check(scene._hand_visible() and scene._break_zone_visible(),"idle break displays hand and legal placement area")
+	check(scene._hand_visible() and not scene._break_zone_visible() and not scene._white_pickup_visible(),"idle break displays grasp icon only")
 	check(absf(scene._break_zone().end.x-Physics.BAULK)<0.001,"break highlight ends on the legal baulk limit")
 	var start_white: Vector2 = scene.sim.balls[0].pos
 	scene._begin(0,start_white)
-	check(not scene._hand_visible() and scene._break_zone_visible(),"drag hides hand but retains break placement highlight")
+	check(not scene._hand_visible() and scene._break_zone_visible() and scene._white_pickup_visible(),"drag hides hand and displays baulk wash and pickup indicator")
 	scene._drag(0,Vector2(260,280))
 	scene._end(0,Vector2(260,280),false)
 	check(scene.break_placement and scene.sim.balls[0].pos.distance_to(Vector2(260,280))<0.01,"break drag within baulk")
-	check(scene._hand_visible(),"hand reappears after releasing white")
+	check(scene._hand_visible() and not scene._break_zone_visible() and not scene._white_pickup_visible(),"release restores idle hand and removes pickup visuals")
 	scene._begin(0,scene.sim.balls[0].pos)
 	scene._drag(0,Vector2(700,280))
 	scene._end(0,Vector2(700,280),false)
