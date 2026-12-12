@@ -14,7 +14,6 @@ var image: Sprite2D
 var camera: Camera3D
 var world: Node3D
 var surface: ShaderMaterial
-var recess_surface: ShaderMaterial
 var contacts: Array[MeshInstance3D] = []
 const CONTACT_SHADER = preload("res://assets/contact_3d.gdshader")
 const WELL_SHADER = preload("res://assets/well_3d.gdshader")
@@ -76,8 +75,6 @@ func setup(sim,grain: Texture2D,cue_length: float) -> void:
 	surface.set_shader_parameter("artwork",TABLE_ART)
 	surface.set_shader_parameter("grain",grain)
 	surface.set_shader_parameter("pickup_art",PICKUP_ART)
-	recess_surface = surface.duplicate() as ShaderMaterial
-	recess_surface.set_shader_parameter("recessed_mesh",true)
 	var slab := PlaneMesh.new()
 	slab.size = Vector2(1280.0,720.0)*S
 	_mesh(slab,surface).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -92,8 +89,6 @@ func setup(sim,grain: Texture2D,cue_length: float) -> void:
 	var liner := ShaderMaterial.new()
 	liner.shader = WELL_SHADER
 	for pocket in sim.pockets:
-		if absf(pocket.x-Physics.CENTRE.x)>=1.0:
-			_recess(pocket)
 		var cylinder := CylinderMesh.new()
 		cylinder.top_radius = Physics.pocket_opening(pocket)*S
 		cylinder.bottom_radius = cylinder.top_radius
@@ -163,23 +158,6 @@ func _cushion(source: PackedVector2Array,flip_x: bool,flip_y: bool,side: bool) -
 			st.add_vertex(vertex)
 	_mesh(st.commit(),surface).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
-func _recess(pocket: Vector2) -> void:
-	# Tessellate the annulus from the deep circular opening to the exact
-	# outer slate arc. Its heights follow the same support calculation.
-	var opening := Physics.pocket_opening(pocket)
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in range(96):
-		for ring in range(4):
-			for v in [Vector2i(i,ring),Vector2i(i+1,ring),Vector2i(i+1,ring+1),Vector2i(i,ring),Vector2i(i+1,ring+1),Vector2i(i,ring+1)]:
-				var dir := Vector2.from_angle(TAU*float(v.x)/96.0)
-				var outer := Physics.CORNER_RECESS_RADIUS
-				var pos := pocket+dir*lerpf(opening,outer,float(v.y)/4.0)
-				var height := -Physics.slate_recess_depth(pos,pocket)
-				st.set_normal(Vector3.UP)
-				st.add_vertex(point(pos,height))
-	_mesh(st.commit(),recess_surface).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
 func _cue_mesh(length_px: float) -> ArrayMesh:
 	# Profile derived from the same SVG dimensions including the rubber nub.
 	var profile := [Vector2(1.0,2.1),Vector2(2.1,2.5),Vector2(4.3,2.5),Vector2(9,2.5),Vector2(229,4.82),Vector2(384.8,6.47),Vector2(386.15,6.47),Vector2(386.8,5.8),Vector2(386.81,3.85),Vector2(387.95,3.85),Vector2(389.25,2.55)]
@@ -245,8 +223,4 @@ func sync(scene) -> void:
 	surface.set_shader_parameter("pickup",scene._white_pickup_visible())
 	surface.set_shader_parameter("pickup_position",scene.sim.balls[0].pos)
 	surface.set_shader_parameter("pickup_radius",Physics.WHITE_RADIUS*5.5)
-	recess_surface.set_shader_parameter("break_wash",scene._break_zone_visible())
-	recess_surface.set_shader_parameter("pickup",scene._white_pickup_visible())
-	recess_surface.set_shader_parameter("pickup_position",scene.sim.balls[0].pos)
-	recess_surface.set_shader_parameter("pickup_radius",Physics.WHITE_RADIUS*5.5)
 	view.render_target_update_mode = SubViewport.UPDATE_ONCE
