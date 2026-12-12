@@ -65,6 +65,8 @@ jobs:
         run: godot --headless --path . --script res://tests/recorded_launch_test.gd
       - name: Recorded angled cushion regression
         run: godot --headless --path . --script res://tests/rebound_recording.gd
+      - name: Full recorded shot replay
+        run: godot --headless --path . --script res://tests/full_recording.gd
       - name: Independent reference holdout
         run: godot --headless --path . --script res://tests/holdout_trace.gd
       - name: Pocket and control acceptance
@@ -82,6 +84,8 @@ jobs:
             ~/.local/share/godot/app_userdata/Break & Dish/wide.png
             ~/.local/share/godot/app_userdata/Break & Dish/tray.png
             ~/.local/share/godot/app_userdata/Break & Dish/power.png
+            ~/.local/share/godot/app_userdata/Break & Dish/matched.png
+            ~/.local/share/godot/app_userdata/Break & Dish/full_replay.json
             ~/.local/share/godot/app_userdata/Break & Dish/reference_shots.csv
           if-no-files-found: error
       - name: Export and verify Android APK

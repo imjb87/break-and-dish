@@ -64,6 +64,8 @@ var shot_time := 0.0
 var last_power := 0.0
 var white_rail_hits := 0
 var oblique_rail_loss := true
+var continuous_contacts := true
+var contact_mask := 0
 var pocketed_balls: Array[int] = []
 var pocketed_numbers: Array[int] = []
 
@@ -234,6 +236,10 @@ func advance(delta: float) -> void:
 		steps += 1
 
 func _step() -> void:
+	var start_positions := PackedVector2Array()
+	start_positions.resize(balls.size())
+	for i in range(balls.size()):
+		start_positions[i] = balls[i].pos
 	var fast := false
 	for ball in balls:
 		if ball.active and ball.vel.length_squared()>1800.0*1800.0:
@@ -244,6 +250,8 @@ func _step() -> void:
 		_integrate(STEP*0.5)
 	else:
 		_integrate(STEP)
+	for i in range(balls.size()):
+		balls[i].previous_pos = start_positions[i]
 
 func _integrate(dt: float) -> void:
 	shot_time += dt
@@ -280,13 +288,14 @@ func _integrate(dt: float) -> void:
 			ball.side = 0.0
 		# A ball crossing an open throat is committed before the back jaw can reflect it.
 		_capture_throat(ball)
+	contact_mask = 0
 	for iteration in range(4):
 		for i in range(balls.size()):
 			if not balls[i].active:
 				continue
 			for j in range(i+1,balls.size()):
 				if balls[j].active:
-					_collide(i,j)
+					_collide(i,j,dt,iteration==0)
 		for ball in balls:
 			if ball.active:
 				_cushions(ball)
@@ -345,28 +354,58 @@ func _pot(ball: Ball,pocket: Vector2) -> void:
 		pocketed_balls.append(ball.kind)
 		pocketed_numbers.append(ball.number)
 
-func _collide(i: int,j: int) -> void:
+func _collide(i: int,j: int,dt: float,first_iteration: bool) -> void:
 	var a := balls[i]
 	var b := balls[j]
 	var offset := b.pos-a.pos
 	var minimum := a.radius+b.radius
 	var squared := offset.length_squared()
-	if squared >= minimum*minimum:
+	var mask := (1<<i)|(1<<j)
+	var time_fraction := -1.0
+	var normal := Vector2.ZERO
+	# Resolve the first impact at the true swept-circle contact, rather than
+	# deriving a cut angle from the overlap at the end of a fast substep.
+	if continuous_contacts and first_iteration and (contact_mask&mask)==0:
+		var delta_a := a.pos-a.previous_pos
+		var delta_b := b.pos-b.previous_pos
+		var relative_delta := delta_b-delta_a
+		if relative_delta.length_squared()>0.0000001 and squared<=pow(minimum+relative_delta.length(),2.0):
+			var initial := b.previous_pos-a.previous_pos
+			var c := initial.length_squared()-minimum*minimum
+			var qa := relative_delta.length_squared()
+			var qb := initial.dot(relative_delta)
+			var disc := qb*qb-qa*c
+			if c>=-0.001 and qb<0.0 and disc>=0.0:
+				var t := (-qb-sqrt(disc))/qa
+				if t>=0.0 and t<=1.0:
+					time_fraction = t
+					normal = (initial+relative_delta*t).normalized()
+	if time_fraction<0.0:
+		if squared>=minimum*minimum:
+			return
+		var dist := sqrt(squared)
+		normal = offset/dist if dist>0.00001 else Vector2.RIGHT
+		var inv_sum := 1.0/a.mass+1.0/b.mass
+		var correction := normal*(minimum-dist+0.001)/inv_sum
+		a.pos -= correction/a.mass
+		b.pos += correction/b.mass
+	var relative := (b.vel-a.vel).dot(normal)
+	if relative>=0.0:
 		return
-	var dist := sqrt(squared)
-	var n := offset/dist if dist>0.00001 else Vector2.RIGHT
 	var ia := 1.0/a.mass
 	var ib := 1.0/b.mass
-	var correction := n*(minimum-dist+0.001)/(ia+ib)
-	a.pos -= correction*ia
-	b.pos += correction*ib
-	var relative := (b.vel-a.vel).dot(n)
-	if relative >= 0:
-		return
 	var impulse := -(1.0+BALL_RESTITUTION)*relative/(ia+ib)
-	a.vel -= n*impulse*ia
-	b.vel += n*impulse*ib
-	if i == 0 and first_contact == -1:
+	if time_fraction>=0.0:
+		a.pos = a.previous_pos.lerp(a.pos,time_fraction)-normal*0.0005
+		b.pos = b.previous_pos.lerp(b.pos,time_fraction)+normal*0.0005
+	a.vel -= normal*impulse*ia
+	b.vel += normal*impulse*ib
+	if time_fraction>=0.0:
+		var remaining := dt*(1.0-time_fraction)
+		a.pos += a.vel*remaining
+		b.pos += b.vel*remaining
+	contact_mask |= mask
+	if i==0 and first_contact==-1:
 		first_contact = j
 
 func _cushions(ball: Ball) -> void:

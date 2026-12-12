@@ -53,6 +53,25 @@ func _run() -> void:
 				settle(sim)
 				print("JAW MAP ",i," angle ",degrees," speed ",speed," pot ",not ball.active and sim.escaped.is_empty())
 				check(sim.escaped.is_empty(),"jaw containment %d %.0f %.0f" % [i,degrees,speed])
+	# High-speed thin cut: the swept contact normal must match the aiming guide.
+	sim.empty_table()
+	var thin = sim.balls[1]
+	thin.active = true
+	thin.pos = Vector2(700,350)
+	thin.previous_pos = thin.pos
+	var incoming := Vector2.RIGHT
+	var ghost := thin.pos-Vector2(0.30,-sqrt(0.91))*(Physics.WHITE_RADIUS+thin.radius)
+	sim.balls[0].pos = ghost-Vector2(116,0)
+	sim.balls[0].previous_pos = sim.balls[0].pos
+	var contact_guide := sim.trace(incoming)
+	check(contact_guide["ball"]==1 and contact_guide["point"].distance_to(ghost)<0.01,"thin-cut guide contact geometry")
+	sim.strike(incoming,1.0)
+	for tick in range(100):
+		sim.advance(Physics.STEP)
+		if sim.first_contact>=1:
+			break
+	var expected := (thin.previous_pos-ghost).normalized()
+	check(sim.first_contact==1 and thin.vel.normalized().dot(expected)>0.985,"high-speed thin cut follows predicted contact normal")
 	# User-reported regression: parallel cushion pots into all four corners.
 	# Start a legal, almost frozen object ball on the straight rail, no artificial aiming help.
 	for i in [0,2,3,5]:

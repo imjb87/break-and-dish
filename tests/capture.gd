@@ -55,4 +55,14 @@ func _capture() -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
 	var tray_result := root.get_texture().get_image().save_png("user://tray.png")
-	quit(0 if result==OK and spin_result==OK and action_result==OK and wide_result==OK and tray_result==OK and power_result==OK else 1)
+	# Render the exact measured cut-shot arrangement, not just a fresh rack.
+	scene._reset()
+	var direction := preload("res://tests/full_recording.gd").setup(scene.sim)
+	scene.angle = direction.angle()
+	scene.power = 1.0
+	scene.dirty = true
+	await process_frame
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var matched_result := root.get_texture().get_image().save_png("user://matched.png")
+	quit(0 if result==OK and spin_result==OK and action_result==OK and wide_result==OK and tray_result==OK and power_result==OK and matched_result==OK else 1)
