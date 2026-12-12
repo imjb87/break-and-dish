@@ -66,4 +66,44 @@ func _capture() -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
 	var matched_result := root.get_texture().get_image().save_png("user://matched.png")
-	quit(0 if result==OK and spin_result==OK and action_result==OK and wide_result==OK and tray_result==OK and power_result==OK and matched_result==OK else 1)
+	# Test the actual GPU shader, not only its parameters. A descending
+	# sphere overlaps the slate geometrically, but no pixels may leak out.
+	var mask_ok := await _pocket_mask_check(scene)
+	quit(0 if result==OK and spin_result==OK and action_result==OK and wide_result==OK and tray_result==OK and power_result==OK and matched_result==OK and mask_ok else 1)
+
+func _pocket_mask_check(scene: Node2D) -> bool:
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(128,128)
+	viewport.transparent_bg = true
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(viewport)
+	var sprite := Sprite2D.new()
+	sprite.texture = scene.ball_sprites[0].texture
+	sprite.material = scene.ball_sprites[0].material.duplicate()
+	sprite.position = Vector2(76,64)
+	sprite.scale = Vector2.ONE*32.0/float(sprite.texture.get_width())
+	viewport.add_child(sprite)
+	var material := sprite.material as ShaderMaterial
+	material.set_shader_parameter("ball_kind",0)
+	material.set_shader_parameter("pocket_clip",Vector3(12.0/16.0,0.0,18.0/16.0))
+	material.set_shader_parameter("pocket_mouth",Vector2.RIGHT)
+	material.set_shader_parameter("pocket_mouth_width",1.5)
+	material.set_shader_parameter("pocket_allow_mouth",false)
+	material.set_shader_parameter("chute_clip",Vector3(0.0,0.0,2.0))
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var image := viewport.get_texture().get_image()
+	var leaked := 0
+	var visible := 0
+	for y in range(48,80):
+		for x in range(60,92):
+			var alpha := image.get_pixel(x,y).a
+			if alpha>0.05:
+				if Vector2(x+0.5,y+0.5).distance_to(Vector2(64,64))>19.0:
+					leaked += 1
+				else:
+					visible += 1
+	print("RENDER POCKET MASK visible pixels ",visible," outside aperture ",leaked)
+	viewport.queue_free()
+	return leaked==0 and visible>100
+
