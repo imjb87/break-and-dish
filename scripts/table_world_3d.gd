@@ -15,7 +15,6 @@ var camera: Camera3D
 var world: Node3D
 var surface: ShaderMaterial
 var bed_surface: ShaderMaterial
-var recess_surface: ShaderMaterial
 var contacts: Array[MeshInstance3D] = []
 const CONTACT_SHADER = preload("res://assets/contact_3d.gdshader")
 const WELL_SHADER = preload("res://assets/well_3d.gdshader")
@@ -77,15 +76,9 @@ func setup(sim,grain: Texture2D,cue_length: float) -> void:
 	surface.set_shader_parameter("artwork",TABLE_ART)
 	surface.set_shader_parameter("grain",grain)
 	surface.set_shader_parameter("pickup_art",PICKUP_ART)
-	var slab := PlaneMesh.new()
-	slab.size = Vector2(1280.0,720.0)*S
 	bed_surface = surface.duplicate() as ShaderMaterial
-	bed_surface.set_shader_parameter("recess_pass",1)
-	recess_surface = surface.duplicate() as ShaderMaterial
-	recess_surface.set_shader_parameter("recess_pass",2)
-	_mesh(slab,bed_surface).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for index in [0,2,3,5]:
-		_corner_recess(sim.pockets[index])
+	bed_surface.set_shader_parameter("bed_recess",true)
+	_mesh(_bed_mesh(sim.pockets),bed_surface).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Closed raised profiles use the existing visible cushion polygon,
 	# not new collision coordinates. The 2D solver is untouched.
 	var top := PackedVector2Array([Vector2(175,113),Vector2(180,122),Vector2(186,128),Vector2(194,131),Vector2(204,132),Vector2(584,132),Vector2(594,131),Vector2(603,127),Vector2(611,120),Vector2(618,110),Vector2(175,110)])
@@ -148,23 +141,51 @@ func setup(sim,grain: Texture2D,cue_length: float) -> void:
 	cue_material.set_shader_parameter("cue_art",CUE_ART)
 	cue = _mesh(_cue_mesh(cue_length),cue_material)
 
-func _corner_recess(pocket: Vector2) -> void:
-	# True lowered cloth surface, restricted to the inward quadrant.
-	# The fragment mask also excludes all neutral liner and casting pixels.
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var sx := signf(Physics.CENTRE.x-pocket.x)
-	var sy := signf(Physics.CENTRE.y-pocket.y)
-	for i in range(64):
-		for ring in range(8):
-			for v in [Vector2i(i,ring),Vector2i(i+1,ring),Vector2i(i+1,ring+1),Vector2i(i,ring),Vector2i(i+1,ring+1),Vector2i(i,ring+1)]:
-				var angle := PI*0.5*float(v.x)/64.0
-				var r := lerpf(Physics.CORNER_OPENING-0.05,Physics.CORNER_RECESS_RADIUS+0.05,float(v.y)/8.0)
-				var pos := pocket+Vector2(cos(angle)*sx,sin(angle)*sy)*r
-				var depth := Physics.corner_throat_recess(pos,pocket)
-				st.set_normal(Vector3.UP)
-				st.add_vertex(point(pos,-depth))
-	_mesh(st.commit(),recess_surface).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+func _bed_mesh(pockets: PackedVector2Array) -> ArrayMesh:
+	# Single continuous tessellated bed. Dense only near the four corner
+	# arcs; no intersecting or coplanar annulus can produce a dotted seam.
+	var xs := PackedFloat32Array([0.0,112.0])
+	for i in range(113,179):
+		xs.append(float(i))
+	xs.append(1102.0)
+	for i in range(1103,1169):
+		xs.append(float(i))
+	xs.append(1280.0)
+	var ys := PackedFloat32Array([0.0,84.0])
+	for i in range(85,151):
+		ys.append(float(i))
+	ys.append(594.0)
+	for i in range(595,661):
+		ys.append(float(i))
+	ys.append(720.0)
+	var art := TABLE_ART.get_image()
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var indices := PackedInt32Array()
+	for y in ys:
+		for x in xs:
+			var pos := Vector2(x,y)
+			var depth := 0.0
+			for i in [0,2,3,5]:
+				depth = maxf(depth,Physics.corner_throat_recess(pos,pockets[i]))
+			if depth>0.0:
+				var pixel := art.get_pixel(clampi(roundi(x*art.get_width()/1280.0),0,art.get_width()-1),clampi(roundi(y*art.get_height()/720.0),0,art.get_height()-1))
+				# Neutral metal/polymer remains at the original height.
+				depth *= smoothstep(0.12,0.24,minf(pixel.g,pixel.b)-pixel.r)
+			vertices.append(point(pos,-depth))
+			normals.append(Vector3.UP)
+	for y in range(ys.size()-1):
+		for x in range(xs.size()-1):
+			var i := y*xs.size()+x
+			indices.append_array(PackedInt32Array([i,i+1,i+xs.size(),i+1,i+xs.size()+1,i+xs.size()]))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	return mesh
 
 func _mesh(mesh: Mesh,material: Material) -> MeshInstance3D:
 	var instance := MeshInstance3D.new()
@@ -271,7 +292,7 @@ func sync(scene) -> void:
 	var right_shift: float = scene.side_right_delta+scene.controls_slide*(scene.screen_size.x*0.12+75.0)
 	cue_material.set_shader_parameter("power_mask",Vector4(-34.0+left_shift,174.0,18.0+left_shift,576.0))
 	cue_material.set_shader_parameter("wheel_mask",Vector4(1260.0+right_shift,151.0,1332.0+right_shift,591.0))
-	for mat in [surface,bed_surface,recess_surface]:
+	for mat in [surface,bed_surface]:
 		mat.set_shader_parameter("break_wash",scene._break_zone_visible())
 		mat.set_shader_parameter("pickup",scene._white_pickup_visible())
 		mat.set_shader_parameter("pickup_position",scene.sim.balls[0].pos)
