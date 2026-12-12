@@ -38,8 +38,8 @@ func setup(sim,grain: Texture2D,cue_length: float) -> void:
 	environment.environment = Environment.new()
 	environment.environment.background_mode = Environment.BG_CLEAR_COLOR
 	environment.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.environment.ambient_light_color = Color(0.86,0.91,1.0)
-	environment.environment.ambient_light_energy = 0.68
+	environment.environment.ambient_light_color = Color(0.94,0.96,1.0)
+	environment.environment.ambient_light_energy = 0.65
 	world.add_child(environment)
 	camera = Camera3D.new()
 	world.add_child(camera)
@@ -49,10 +49,10 @@ func setup(sim,grain: Texture2D,cue_length: float) -> void:
 	camera.current = true
 	var key := DirectionalLight3D.new()
 	world.add_child(key)
-	key.position = Vector3(-0.9,2.5,-1.1)
+	key.position = Vector3(-0.52,3.5,-0.66)
 	key.look_at(Vector3.ZERO)
 	key.light_color = Color(1.0,0.97,0.91)
-	key.light_energy = 0.70
+	key.light_energy = 0.40
 	key.shadow_enabled = true
 	key.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	key.directional_shadow_max_distance = 5.0
@@ -62,7 +62,7 @@ func setup(sim,grain: Texture2D,cue_length: float) -> void:
 	world.add_child(fill)
 	fill.position = Vector3(1.1,2.3,-0.4)
 	fill.look_at(Vector3.ZERO)
-	fill.light_energy = 0.19
+	fill.light_energy = 0.10
 	fill.light_color = Color(0.85,0.93,1.0)
 	surface = ShaderMaterial.new()
 	surface.shader = TABLE_SHADER
@@ -81,7 +81,7 @@ func setup(sim,grain: Texture2D,cue_length: float) -> void:
 			_cushion(top,flip_x,flip_y,false)
 		_cushion(left,flip_x,false,true)
 	var liner := StandardMaterial3D.new()
-	liner.albedo_color = Color("#181a1d")
+	liner.albedo_color = Color("#050608")
 	liner.roughness = 0.93
 	liner.cull_mode = BaseMaterial3D.CULL_DISABLED
 	for pocket in sim.pockets:
