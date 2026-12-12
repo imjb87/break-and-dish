@@ -19,11 +19,11 @@ const SPIN_RADIUS := 258.0
 const TABLE_TEXTURE = preload("res://assets/table.svg")
 const UI_TEXTURE = preload("res://assets/hud.svg")
 const EDITOR_TEXTURE = preload("res://assets/creator.svg")
-const EDITOR_RECT := Rect2(110,0,1060,100)
+const EDITOR_RECT := Rect2(110,0,1060,76)
 const EDITOR_TOGGLE := Rect2(20,14,60,58)
 const PALETTE_START := 154.0
 const PALETTE_STEP := 58.0
-const PALETTE_Y := 65.0
+const PALETTE_Y := 48.0
 const BACKGROUND_TEXTURE = preload("res://assets/arena.svg")
 const CUE_TEXTURE = preload("res://assets/cue.svg")
 const HANDLE_TEXTURE = preload("res://assets/power_handle.svg")
@@ -88,7 +88,7 @@ var cloth_grain: ImageTexture
 var table_sprite: Sprite2D
 var background_layer: Node2D
 const TABLE_MATERIAL = preload("res://assets/table_material.gdshader")
-const WHITE_SETUP_RECT := Rect2(960,36,72,58)
+const WHITE_SETUP_RECT := Rect2(960,26,72,44)
 
 func _ready() -> void:
 	font = ThemeDB.fallback_font
@@ -235,19 +235,19 @@ func _begin(id: int,p: Vector2) -> void:
 			selected_number = -1
 			placing = true
 			return
-		if Rect2(622,36,92,58).has_point(p):
+		if Rect2(622,26,92,44).has_point(p):
 			palette_yellow = not palette_yellow
 			selected_number = -1
 			return
-		if Rect2(725,36,106,58).has_point(p):
+		if Rect2(725,26,106,44).has_point(p):
 			drill = false
 			_reset()
 			return
-		if Rect2(840,36,106,58).has_point(p):
+		if Rect2(840,26,106,44).has_point(p):
 			drill = true
 			_reset()
 			return
-		if Rect2(120,35,465,63).has_point(p):
+		if Rect2(120,24,465,48).has_point(p):
 			var index := clampi(roundi((p.x-PALETTE_START)/PALETTE_STEP),0,7)
 			selected_number = (index+9 if index<7 else 8) if palette_yellow else index+1
 			pointer = id
@@ -444,7 +444,7 @@ func _draw() -> void:
 		_label(Vector2(180,692),"%.0f%% / %.2f lengths / %.2fs" % [sim.last_power*100.0,sim.shot_distance/960.0,sim.shot_time],12)
 
 func _draw_return() -> void:
-	draw_texture_rect(RETURN_TEXTURE,Rect2(290,666,700,48),false)
+	draw_texture_rect(RETURN_TEXTURE,Rect2(290,672,700,44),false)
 
 func _make_sphere() -> Sprite2D:
 	var sprite := Sprite2D.new()
@@ -488,8 +488,8 @@ func _sync_spheres() -> void:
 			sprite.hide()
 			continue
 		var t := return_progress[i]
-		var destination := Vector2(946.0-i*33.0,690.0)
-		var entrance := Vector2(328.0,690.0)
+		var destination := Vector2(946.0-i*33.0,694.0)
+		var entrance := Vector2(328.0,694.0)
 		var ease := 1.0-pow(1.0-t,2.0)
 		var location := entrance.lerp(destination,ease)
 		_sphere(sprite,location,14.6,sim.pocketed_balls[i],sim.pocketed_numbers[i],Basis(Vector3.UP,(location.x-entrance.x)/14.6))
@@ -501,7 +501,7 @@ func _sync_spheres() -> void:
 		for i in range(8):
 			var number := (i+9 if i<7 else 8) if palette_yellow else i+1
 			var kind := Physics.Kind.BLACK if number==8 else (Physics.Kind.RED if number<8 else Physics.Kind.YELLOW)
-			_sphere(palette_sprites[i],Vector2(PALETTE_START+i*PALETTE_STEP,PALETTE_Y),21.0,kind,number,Basis.IDENTITY)
+			_sphere(palette_sprites[i],Vector2(PALETTE_START+i*PALETTE_STEP,PALETTE_Y),19.0,kind,number,Basis.IDENTITY)
 		return
 	var red_index := 0
 	var yellow_index := 0
@@ -627,15 +627,15 @@ func _hud() -> void:
 	draw_texture_rect(SIDE_RIGHT,Rect2(1260+right_shift,151,72,440),false)
 	if editor_mode:
 		draw_texture_rect(EDITOR_TEXTURE,EDITOR_RECT,false)
-		_center_label(Vector2(640,24),"Tap or drag the balls to set up a shot",22,Color("#dddde3"))
-		_center_label(Vector2(668,71),"9 – 15" if palette_yellow else "1 – 8",16)
-		_center_label(Vector2(778,71),"RACK",16)
-		_center_label(Vector2(893,71),"CLEAR",16)
+		_center_label(Vector2(640,19),"Tap or drag the balls to set up a shot",17,Color("#dddde3"))
+		_center_label(Vector2(668,54),"9 – 15" if palette_yellow else "1 – 8",16)
+		_center_label(Vector2(778,54),"RACK",16)
+		_center_label(Vector2(893,54),"CLEAR",16)
 		_panel(WHITE_SETUP_RECT,Color("#225d8b"),8,Color("#85b4cc"))
 		_center_label(WHITE_SETUP_RECT.get_center()+Vector2(0,5),"WHITE",14)
 		if selected_number>=0:
 			var index := (selected_number-9 if selected_number!=8 else 7) if palette_yellow else selected_number-1
-			draw_arc(Vector2(PALETTE_START+index*PALETTE_STEP,PALETTE_Y),24,0,TAU,36,Color("#f8db70"),2.5,true)
+			draw_arc(Vector2(PALETTE_START+index*PALETTE_STEP,PALETTE_Y),22,0,TAU,36,Color("#f8db70"),2.5,true)
 	else:
 		_label(Vector2(130,29),"YOU",19)
 		_label(Vector2(804,29),"PRACTICE",19)
