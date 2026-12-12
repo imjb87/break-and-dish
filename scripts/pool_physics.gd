@@ -15,17 +15,20 @@ const ROLL_DAMPING := 0.139
 const ROLL_RESTITUTION := 0.654
 const SLIDE := 600.0
 const MAX_STEPS := 12
-const DROP_TIME := 0.23
+const DROP_TIME := 0.42
+const STOP_SPEED := 5.0
+const SLOW_ROLL_SPEED := 100.0
+const SLOW_ROLL_DRAG := 18.0
 const BALL_RESTITUTION := 0.97
 const RAIL_RESTITUTION := 0.90
 const SLIDING_OBLIQUE_RESTITUTION := 0.84
 const SLIDING_TANGENT_LOSS := 0.30
 const SLIDING_ROLL_RESTITUTION := 0.80
 const SLIDING_TANGENT_ROLL_RETENTION := 0.60
-const CAPTURE := 23.0
-const CORNER_CAPTURE := 29.5
-const CORNER_GATE := 34.0
-const SIDE_GATE := 17.0
+const CAPTURE := 18.0
+const CORNER_CAPTURE := 24.0
+const CORNER_GATE := 30.5
+const SIDE_GATE := 12.0
 
 enum Kind { WHITE, RED, YELLOW, BLACK }
 
@@ -44,6 +47,7 @@ class Ball extends RefCounted:
 	var drop := 0.0
 	var drop_start := Vector2.ZERO
 	var drop_target := Vector2.ZERO
+	var drop_roll := Vector2.ZERO
 
 	func _init(p: Vector2, k: int, r: float, n: int=0) -> void:
 		pos = p
@@ -217,6 +221,18 @@ func place_object(number: int,p: Vector2) -> bool:
 		pocketed_balls.remove_at(slot)
 	return true
 
+func respot_white() -> bool:
+	# Prefer the original baulk point; if blocked, find the closest legal spot.
+	var preferred := Vector2(BAULK,CENTRE.y)
+	if place_white(preferred):
+		return true
+	for distance in range(1,41):
+		for direction in range(32):
+			var p := preferred+Vector2.from_angle(TAU*direction/32.0)*float(distance)*12.0
+			if place_white(p):
+				return true
+	return false
+
 func place_white(p: Vector2) -> bool:
 	if moving() or not can_place_white(p):
 		return false
@@ -266,7 +282,13 @@ func _integrate(dt: float) -> void:
 			if ball.drop>0.0:
 				ball.drop = maxf(0.0,ball.drop-dt)
 				var t := 1.0-ball.drop/DROP_TIME
-				ball.pos = ball.drop_start.lerp(ball.drop_target,1.0-pow(1.0-t,3.0))
+				var approach := smoothstep(0.0,0.68,t)
+				var old_pos := ball.pos
+				ball.pos = ball.drop_start.lerp(ball.drop_target,approach)
+				var motion := ball.pos-old_pos
+				if motion.length_squared()>0.00001:
+					var axis := Vector3(-motion.y,motion.x,0.0).normalized()
+					ball.orientation = (Basis(axis,motion.length()/ball.radius)*ball.orientation).orthonormalized()
 			continue
 		if ball.vel == Vector2.ZERO and ball.roll == Vector2.ZERO:
 			continue
@@ -281,13 +303,17 @@ func _integrate(dt: float) -> void:
 			ball.vel -= change
 			ball.roll += change*2.5
 		else:
-			ball.vel = ball.vel.move_toward(Vector2.ZERO,(ROLL_DRAG+ROLL_DAMPING*ball.vel.length())*dt)
+			var speed := ball.vel.length()
+			# Accelerate the final low-speed settling phase without disturbing
+			# the established medium/high-speed rolling calibration.
+			var tail_drag := SLOW_ROLL_DRAG*(1.0-smoothstep(0.0,SLOW_ROLL_SPEED,speed))
+			ball.vel = ball.vel.move_toward(Vector2.ZERO,(ROLL_DRAG+ROLL_DAMPING*speed+tail_drag)*dt)
 			ball.roll = ball.vel
 		ball.side = move_toward(ball.side,0.0,125.0*dt)
 		var angular := Vector3(-ball.roll.y,ball.roll.x,ball.side)/ball.radius
 		if angular.length_squared()>0.001:
 			ball.orientation = (Basis(angular.normalized(),angular.length()*dt)*ball.orientation).orthonormalized()
-		if ball.vel.length_squared()<4.0 and ball.roll.length_squared()<4.0:
+		if ball.vel.length_squared()<STOP_SPEED*STOP_SPEED and ball.roll.length_squared()<STOP_SPEED*STOP_SPEED:
 			ball.vel = Vector2.ZERO
 			ball.roll = Vector2.ZERO
 			ball.side = 0.0
@@ -318,7 +344,10 @@ func _capture_throat(ball: Ball) -> void:
 		var from_top := i<3
 		var depth := ball.pos.y-TOP if from_top else BOTTOM-ball.pos.y
 		if i==1 or i==4:
-			if absf(ball.pos.x-640.0)<=SIDE_GATE and depth<=ball.radius+1.5 and depth>=-25.0:
+			var outward_speed := -ball.vel.y if from_top else ball.vel.y
+			# A rail-parallel ball must not be sucked into the middle bag.
+			# Commit only after its centre reaches the throat, moving outward.
+			if absf(ball.pos.x-640.0)<=SIDE_GATE and depth<=3.0 and depth>=-25.0 and outward_speed>maxf(1.0,ball.vel.length()*0.12):
 				_pot(ball,pocket)
 				return
 		else:
@@ -337,7 +366,15 @@ func _capture(ball: Ball) -> void:
 	for i in range(pockets.size()):
 		var pocket := pockets[i]
 		var radius := _pocket_radius(i)
-		if ball.pos.distance_squared_to(pocket) <= radius*radius:
+		if ball.pos.distance_squared_to(pocket) <= radius*radius and ball.vel.dot(pocket-ball.pos)>0.0:
+			var depth := ball.pos.y-TOP if i<3 else BOTTOM-ball.pos.y
+			if i==1 or i==4:
+				if depth>3.0 or absf(ball.pos.x-640.0)>SIDE_GATE:
+					continue
+			else:
+				var horizontal := ball.pos.x-LEFT if i==0 or i==3 else RIGHT-ball.pos.x
+				if horizontal+depth>CORNER_GATE:
+					continue
 			_pot(ball,pocket)
 			return
 	# Escape guard: record separately, not as a pot.
@@ -351,6 +388,7 @@ func _pot(ball: Ball,pocket: Vector2) -> void:
 	ball.drop = DROP_TIME
 	ball.drop_start = ball.pos
 	ball.drop_target = pocket
+	ball.drop_roll = ball.vel
 	ball.vel = Vector2.ZERO
 	ball.roll = Vector2.ZERO
 	ball.side = 0.0
