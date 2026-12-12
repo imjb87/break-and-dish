@@ -316,6 +316,39 @@ func _initialize() -> void:
 		print("SCIENCE RATTLE corner ",index," wall impacts ",rattling.drop_wall_hits)
 		check(contained,"whole ball remains within pocket back edge %d" % index)
 		check(rattling.drop_wall_hits>=2,"hard corner entry physically rattles more than once %d" % index)
+	# Recording 25583: white approaches the short rail just below its
+	# rounded top shoulder. A later jaw contact must not replace the
+	# earlier straight-face collision. Coordinates are reconstructed
+	# from the video; initial angular state is not directly measured.
+	sim.empty_table()
+	var rail_ball = sim.balls[0]
+	var rail_start := Vector2(178.0,180.0)
+	var rail_dir := Vector2(-1000.0,300.0).normalized()
+	var hit_first: Vector4 = sim._rail_hit(rail_start,rail_dir,20.0,rail_ball.radius)
+	check(hit_first.z>=0.0 and hit_first.w==0.0 and Vector2(hit_first.x,hit_first.y).dot(Vector2.RIGHT)>0.999,"short straight cushion wins over neighbouring jaw")
+	var rebound_ok := true
+	for mirror_x in [false,true]:
+		for mirror_y in [false,true]:
+			for shot_speed in [500.0,1100.0,1800.0]:
+				sim.empty_table()
+				rail_ball = sim.balls[0]
+				var sign_x := -1.0 if mirror_x else 1.0
+				var sign_y := -1.0 if mirror_y else 1.0
+				rail_ball.pos = Vector2(1280.0-rail_start.x if mirror_x else rail_start.x,744.0-rail_start.y if mirror_y else rail_start.y)
+				rail_ball.previous_pos = rail_ball.pos
+				rail_ball.vel = Vector2(-sign_x,0.3*sign_y).normalized()*shot_speed
+				rail_ball.roll = rail_ball.vel
+				rail_ball.side = 0.0
+				for tick in range(120):
+					sim.advance(Physics.STEP)
+					if sim.white_rail_hits>0:
+						break
+				rebound_ok = rebound_ok and sim.white_rail_hits>0 and rail_ball.vel.x*sign_x>shot_speed*0.40
+				for tick in range(24):
+					sim.advance(Physics.STEP)
+				var clearance: float = rail_ball.pos.x-Physics.LEFT-rail_ball.radius if not mirror_x else Physics.RIGHT-rail_ball.pos.x-rail_ball.radius
+				rebound_ok = rebound_ok and clearance>8.0 and rail_ball.active
+	check(rebound_ok,"12 mirrored short-rail shots rebound away from cushion instead of running along it")
 	# Validate complete physical-profile shots (including high speed break).
 	sim.rack()
 	check(sim.strike(Vector2.RIGHT,1.0),"physical profile accepts break")
