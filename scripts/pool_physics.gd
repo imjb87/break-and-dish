@@ -76,7 +76,7 @@ const CORNER_OPENING := 24.0
 # Slate-level corner throat follows the unchanged cushion endpoints.
 const CORNER_THROAT_HALF_WIDTH := 34.0/sqrt(2.0)
 const CORNER_THROAT_JAW_DEPTH := 26.0/sqrt(2.0)
-const CORNER_THROAT_CAP := 8.0
+const CORNER_RECESS_RADIUS := sqrt(30.0*30.0+4.0*4.0)
 const CORNER_THROAT_RECESS := 3.0
 const MIDDLE_OPENING := 22.0
 
@@ -611,16 +611,9 @@ static func pocket_opening(pocket: Vector2) -> float:
 static func corner_throat_recess(p: Vector2,pocket: Vector2) -> float:
 	if absf(pocket.x-CENTRE.x)<1.0:
 		return 0.0
-	var inward := _pocket_inward(pocket)
-	var offset := p-pocket
-	var axial := offset.dot(inward)
-	var lateral := absf(offset.dot(inward.orthogonal()))
-	if axial<=0.0 or lateral>=CORNER_THROAT_HALF_WIDTH:
-		return 0.0
-	var cap_y := maxf(0.0,axial-CORNER_THROAT_JAW_DEPTH)/CORNER_THROAT_CAP
-	var shape := sqrt(pow(lateral/CORNER_THROAT_HALF_WIDTH,2.0)+cap_y*cap_y)
-	var inside := 1.0-smoothstep(0.78,1.0,shape)
-	return CORNER_THROAT_RECESS*inside*smoothstep(0.0,4.0,axial)
+	# Concentric slate recess: both jaw tips lie on this exact circle.
+	var distance := p.distance_to(pocket)
+	return CORNER_THROAT_RECESS*(1.0-smoothstep(CORNER_OPENING,CORNER_RECESS_RADIUS,distance))
 
 static func pocket_support_depth(p: Vector2,pocket: Vector2,radius: float) -> float:
 	var gap := clampf(pocket_opening(pocket)-p.distance_to(pocket),0.0,radius)
