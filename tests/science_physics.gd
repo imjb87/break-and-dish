@@ -232,6 +232,14 @@ func _initialize() -> void:
 	check(absf(jaw_a.dot(corner_inward)-Physics.CORNER_THROAT_JAW_DEPTH)<0.001 and absf(jaw_b.dot(corner_inward)-Physics.CORNER_THROAT_JAW_DEPTH)<0.001 and absf(absf(jaw_a.dot(corner_inward.orthogonal()))-Physics.CORNER_THROAT_HALF_WIDTH)<0.001,"corner slate recess meets actual jaw tips")
 	check(absf(jaw_a.length()-Physics.CORNER_RECESS_RADIUS)<0.001 and absf(jaw_b.length()-Physics.CORNER_RECESS_RADIUS)<0.001,"both jaw tips lie on the circular slate recess")
 	check(Physics.corner_throat_recess(corner_centre+corner_inward*27.0,corner_centre)>0.0 and Physics.corner_throat_recess(corner_centre+corner_inward*31.0,corner_centre)==0.0 and absf(Physics.corner_throat_recess(corner_centre+corner_inward*27.0,corner_centre)-Physics.corner_throat_recess(corner_centre+corner_inward.orthogonal()*27.0,corner_centre))<0.001,"corner recess is circular with bounded shallow extent")
+	# Keep the deep opening and jaw chord unchanged, but limit the forward
+	# extension of the circular middle slate recess to roughly 3.2 px.
+	for i in [1,4]:
+		var mid: Vector2 = sim.pockets[i]
+		var inward: Vector2 = Physics._pocket_inward(mid)
+		check(absf(Physics.MIDDLE_RECESS_RADIUS*Physics.MIDDLE_RECESS_RADIUS-Physics.MIDDLE_RECESS_OFFSET*Physics.MIDDLE_RECESS_OFFSET-Physics.MIDDLE_OPENING*Physics.MIDDLE_OPENING)<0.001,"middle circular recess intersects unchanged jaw tips")
+		check(Physics.MIDDLE_RECESS_RADIUS+Physics.MIDDLE_RECESS_OFFSET-Physics.MIDDLE_OPENING<3.3,"middle recess shortened without narrowing well")
+		check(Physics.slate_recess_depth(mid+inward*23.0,mid)>0.0 and Physics.slate_recess_depth(mid+inward*26.0,mid)==0.0,"middle recess is bounded on both ends of table")
 	# Reproduce the low-speed approach at every real throat, rather than
 	# starting the drop already inside the well. Both ball sizes must
 	# stay supported while their centres are outside the aperture.
