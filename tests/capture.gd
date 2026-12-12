@@ -36,6 +36,23 @@ func _capture() -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
 	var wide_result := root.get_texture().get_image().save_png("user://wide.png")
+	# The comparison is from the same scene and camera, not a mockup.
+	var spatial_ok: bool = scene.use_spatial and scene.spatial_renderer.balls.size()==16 and scene.spatial_renderer.wells.size()==6
+	if spatial_ok:
+		var renderer = scene.spatial_renderer
+		var actual: Vector2 = renderer.camera.unproject_position(renderer.balls[0].position)
+		var expected: Vector2 = scene.sim.render_position(scene.sim.balls[0])+Vector2(renderer.view.size)*0.5-Vector2(640,360)
+		spatial_ok = actual.distance_to(expected)<0.6
+		print("SPATIAL PROJECTION error px ",actual.distance_to(expected))
+		# The texture must contain actual rendered table pixels.
+		var rendered: Image = renderer.view.get_texture().get_image()
+		spatial_ok = spatial_ok and rendered.get_pixel(int(renderer.view.size.x/2.0),int(renderer.view.size.y/2.0)).a>0.95
+	scene.set_spatial_rendering(false)
+	await process_frame
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var legacy_result := root.get_texture().get_image().save_png("user://legacy.png")
+	scene.set_spatial_rendering(true)
 	# Record the actual held-white state as well as the idle state.
 	var white_start: Vector2 = scene.sim.balls[0].pos
 	scene._begin(0,white_start)
@@ -89,7 +106,7 @@ func _capture() -> void:
 	# Test the actual GPU shader, not only its parameters. A descending
 	# sphere overlaps the slate geometrically, but no pixels may leak out.
 	var mask_ok := await _pocket_mask_check(scene)
-	quit(0 if result==OK and spin_result==OK and action_result==OK and wide_result==OK and tray_result==OK and power_result==OK and matched_result==OK and hud_result==OK and pickup_result==OK and mask_ok else 1)
+	quit(0 if result==OK and spin_result==OK and action_result==OK and wide_result==OK and tray_result==OK and power_result==OK and matched_result==OK and hud_result==OK and pickup_result==OK and legacy_result==OK and spatial_ok and mask_ok else 1)
 
 func _pocket_mask_check(scene: Node2D) -> bool:
 	var viewport := SubViewport.new()
