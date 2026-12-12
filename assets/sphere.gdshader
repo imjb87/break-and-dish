@@ -65,26 +65,30 @@ void fragment(){
 		float edge=0.15+0.06*cos(theta*3.0);
 		base=mix(base,vec3(0.025,0.03,0.035),1.0-smoothstep(edge-0.009,edge+0.012,rr));
 	}
-	// One coherent overhead lighting environment. Reflections are evaluated
-	// in reflected-ray space, so the rectangular softbox bends on the sphere.
+	// Polished phenolic resin: diffuse body colour and a neutral dielectric
+	// reflection layer. All markings rotate with the body; lights do not.
 	vec3 light=normalize(vec3(-0.32,-0.42,0.85));
 	float ndl=max(0.0,dot(n,light));
 	float nz=max(0.0,n.z);
-	float fresnel=0.035+0.28*pow(1.0-nz,4.0);
-	float ambient=0.49+0.19*nz;
-	vec3 color=base*(ambient+0.38*ndl);
-	// The teal cloth is reflected near the lower hemisphere, not painted
-	// over the numbered inlay. Dark resin retains a visible silhouette.
-	float lower=smoothstep(0.05,0.95,length(q))*(0.38+0.62*smoothstep(-0.55,0.8,q.y));
-	color+=vec3(0.012,0.074,0.087)*lower;
-	color=mix(color,vec3(0.21,0.24,0.25),fresnel*0.6);
+	float fresnel=0.04+0.30*pow(1.0-nz,5.0);
+	float diffuse=0.48+0.19*nz+0.40*ndl;
+	vec3 color=base*diffuse;
 	vec3 ray=reflect(vec3(0.0,0.0,-1.0),n);
-	vec2 box_uv=(ray.xy-vec2(-0.32,-0.42))*vec2(1.0,1.0);
-	float softbox=(1.0-smoothstep(0.26,0.36,abs(box_uv.x)))*(1.0-smoothstep(0.065,0.125,abs(box_uv.y)))*smoothstep(0.35,0.65,ray.z);
-	float halo=exp(-dot(box_uv*vec2(2.1,6.8),box_uv*vec2(2.1,6.8)))*max(0.0,ray.z);
-	float secondary=(1.0-smoothstep(0.17,0.24,abs(ray.x-0.47)))*(1.0-smoothstep(0.028,0.075,abs(ray.y+0.34)))*smoothstep(0.3,0.65,ray.z);
-	// Clear polished resin: bright reflected source with a soft penumbra.
-	color=mix(color,vec3(1.0,0.98,0.94),clamp(softbox*0.88+halo*0.12+secondary*0.29,0.0,0.94));
+	// Broad cloth bounce and a restrained cool rim, especially on black resin.
+	float bounce=smoothstep(0.22,0.95,length(q))*(0.35+0.65*smoothstep(-0.3,0.9,q.y));
+	vec3 environment=mix(vec3(0.16,0.19,0.20),vec3(0.065,0.34,0.39),bounce);
+	color=mix(color,environment,fresnel);
+	color+=vec3(0.008,0.025,0.030)*bounce*(0.65+0.35*dot(base,vec3(0.33)));
+	// Softbox reflections are evaluated on the reflected ray. A broad low
+	// intensity halo surrounds a bright, rounded rectangular light source.
+	vec2 uv1=ray.xy-vec2(-0.32,-0.42);
+	vec2 rect1=max(abs(uv1)-vec2(0.20,0.055),vec2(0.0));
+	float box1=(1.0-smoothstep(0.015,0.075,length(rect1)))*smoothstep(0.38,0.68,ray.z);
+	float halo=exp(-dot(uv1*vec2(2.4,5.0),uv1*vec2(2.4,5.0)))*max(0.0,ray.z);
+	vec2 uv2=ray.xy-vec2(0.46,-0.30);
+	vec2 rect2=max(abs(uv2)-vec2(0.12,0.032),vec2(0.0));
+	float box2=(1.0-smoothstep(0.012,0.058,length(rect2)))*smoothstep(0.35,0.65,ray.z);
+	color=mix(color,vec3(1.0,0.985,0.955),clamp(box1*0.84+halo*0.15+box2*0.36,0.0,0.96));
 	float aa=max(fwidth(d),0.012)*0.65;
 	float alpha=(1.0-smoothstep(1.0-aa,1.0+aa,d))*tint.a;
 	if(pocket_clip.z>0.0){
