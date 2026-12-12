@@ -4,8 +4,6 @@ uniform sampler2D artwork : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 uniform sampler2D pickup_art : source_color, filter_linear, repeat_disable;
 uniform bool recessed_mesh=false;
-uniform float middle_recess_offset=3.0;
-uniform float middle_recess_radius=22.203603;
 uniform bool break_wash=false;
 uniform bool pickup=false;
 uniform vec2 pickup_position=vec2(0.0);
@@ -24,9 +22,7 @@ void fragment(){
 	if(corners<24.0 || middles<22.0) discard;
 	// The shallow annulus is rendered by real recessed geometry, not by
 	// a dark decal across the bed. Only the slab has its annulus removed.
-	float front_y=min(p.y-110.0,634.0-p.y);
-	float middle_arc=length(vec2(p.x-640.0,front_y-middle_recess_offset));
-	bool recess= corners<30.265492 || (front_y>=0.0 && middle_arc<middle_recess_radius);
+	bool recess=corners<30.265492;
 	if(!recessed_mesh && recess) discard;
 	float pigment=smoothstep(0.10,0.22,min(c.g,c.b)-c.r);
 	float inside=step(141.0,p.x)*step(p.x,1139.0)*step(110.0,p.y)*step(p.y,634.0);
@@ -84,7 +80,8 @@ void fragment(){
 			c.rgb=mix(c.rgb,mark.rgb,mark.a);
 		}
 	}
-	ALBEDO=clamp(c.rgb,vec3(0.0),vec3(1.0))*0.83;
+	// Retain the established teal palette; compensate for the spatial lights.
+	ALBEDO=clamp(c.rgb,vec3(0.0),vec3(1.0))*mix(0.77,0.65,cloth);
 	ROUGHNESS=mix(mix(0.72,0.94,cloth),0.42,metal);
 	METALLIC=metal*0.25;
 	SPECULAR=mix(mix(0.18,0.09,cloth),0.40,metal);
