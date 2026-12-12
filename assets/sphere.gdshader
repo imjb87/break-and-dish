@@ -17,8 +17,8 @@ uniform vec3 axis_y = vec3(0.0,1.0,0.0);
 uniform vec3 axis_z = vec3(0.0,0.0,1.0);
 // Original rendered materials, based on Pro15 photographs under diffuse lighting.
 const vec3 IVORY = vec3(0.97,0.94,0.86);
-const vec3 RED = vec3(0.62,0.035,0.052);
-const vec3 YELLOW = vec3(0.98,0.72,0.035);
+const vec3 RED = vec3(0.56,0.024,0.040);
+const vec3 YELLOW = vec3(0.98,0.64,0.018);
 const vec3 BLACK = vec3(0.019,0.022,0.026);
 varying vec4 tint;
 void vertex(){ tint = COLOR; }
@@ -39,19 +39,20 @@ void fragment(){
 		float r = length(disc);
 		// Continuous dark circular inlay, with three rounded inward locator
 		// tabs. The numerals are set in warm ivory resin, not overlaid UI text.
-		float border = 1.0-smoothstep(0.414,0.431,r);
+		float aa_ring=max(fwidth(r)*0.65,0.012);
+		float border = 1.0-smoothstep(0.49-aa_ring,0.49+aa_ring,r);
 		base=mix(base,vec3(0.012,0.014,0.016),border);
-		float paper = 1.0-smoothstep(0.332,0.347,r);
+		float paper = 1.0-smoothstep(0.407-aa_ring,0.407+aa_ring,r);
 		for(int i=0;i<3;i++){
 			float angle=-1.5707963+float(i)*2.0943951;
-			vec2 tab=vec2(cos(angle),sin(angle))*0.343;
-			paper*=smoothstep(0.036,0.050,length(disc-tab));
+			vec2 tab=vec2(cos(angle),sin(angle))*0.411;
+			paper*=smoothstep(0.026,0.042,length(disc-tab));
 		}
 		base=mix(base,IVORY,paper);
-		vec2 glyph_uv = disc/0.78+0.5;
+		vec2 glyph_uv = disc/1.04+0.5;
 		if(glyph_uv.x>=0.0 && glyph_uv.x<=1.0 && glyph_uv.y>=0.0 && glyph_uv.y<=1.0){
 			float ink = texture(numbers,vec2((ball_number+glyph_uv.x)/16.0,glyph_uv.y)).a;
-			base=mix(base,vec3(0.012),ink*paper);
+			base=mix(base,vec3(0.012),smoothstep(0.20,0.73,ink)*paper);
 		}
 	}else{
 		// Six dark three-lobed training markers, as on the tournament cue ball.
