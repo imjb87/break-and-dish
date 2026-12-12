@@ -14,6 +14,14 @@ const ROLL_DRAG := 3.6
 const ROLL_DAMPING := 0.139
 const ROLL_RESTITUTION := 0.654
 const SLIDE := 600.0
+# Spin response is independent of the established linear shot-power curve.
+const DRAW_GAIN := 2.70
+const FOLLOW_GAIN := 2.50
+const SIDE_GAIN := 1.0
+const SIDE_DECAY := 90.0
+const SIDE_CUSHION_TRANSFER := 0.25
+const SIDE_CUSHION_LIMIT := 0.40
+const SIDE_CUSHION_RETENTION := 0.66
 const MAX_STEPS := 12
 const DROP_TIME := 0.42
 const STOP_SPEED := 5.0
@@ -73,6 +81,8 @@ var white_rail_hits := 0
 var oblique_rail_loss := true
 var sliding_rail_loss := true
 var continuous_contacts := true
+# Legacy coefficients retained only for the controlled spin regression fixture.
+var enhanced_spin := true
 var contact_mask := 0
 var pocketed_balls: Array[int] = []
 var pocketed_numbers: Array[int] = []
@@ -160,8 +170,10 @@ func strike(direction: Vector2, power: float, spin: Vector2 = Vector2.ZERO) -> b
 	last_power = clampf(power,0.0,1.0)
 	var speed := shot_speed(power)
 	balls[0].vel = direction.normalized()*speed
-	balls[0].roll = direction.normalized()*speed*(-spin.y*2.05)
-	balls[0].side = spin.x*speed*0.85
+	var tip := spin.limit_length(0.87)
+	var vertical_gain := (DRAW_GAIN if tip.y>0.0 else FOLLOW_GAIN) if enhanced_spin else 2.05
+	balls[0].roll = direction.normalized()*speed*(-tip.y*vertical_gain)
+	balls[0].side = tip.x*speed*(SIDE_GAIN if enhanced_spin else 0.85)
 	return true
 
 static func shot_speed(power: float) -> float:
@@ -308,7 +320,7 @@ func _integrate(dt: float) -> void:
 			var tail_drag := SLOW_ROLL_DRAG*(1.0-smoothstep(0.0,SLOW_ROLL_SPEED,speed))
 			ball.vel = ball.vel.move_toward(Vector2.ZERO,(ROLL_DRAG+ROLL_DAMPING*speed+tail_drag)*dt)
 			ball.roll = ball.vel
-		ball.side = move_toward(ball.side,0.0,125.0*dt)
+		ball.side = move_toward(ball.side,0.0,(SIDE_DECAY if enhanced_spin else 125.0)*dt)
 		var angular := Vector3(-ball.roll.y,ball.roll.x,ball.side)/ball.radius
 		if angular.length_squared()>0.001:
 			ball.orientation = (Basis(angular.normalized(),angular.length()*dt)*ball.orientation).orthonormalized()
@@ -491,8 +503,10 @@ func _cushions(ball: Ball) -> void:
 					ball.roll -= tangent*ball.roll.dot(tangent)*(1.0-SLIDING_TANGENT_ROLL_RETENTION)*weight
 				if roll_normal<0.0:
 					ball.roll -= n*(1.0+roll_restitution)*roll_normal
-			ball.vel += n.orthogonal()*clampf(ball.side*0.18,-absf(speed)*0.28,absf(speed)*0.28)
-			ball.side *= 0.55
+			var transfer := SIDE_CUSHION_TRANSFER if enhanced_spin else 0.18
+			var limit := absf(speed)*(SIDE_CUSHION_LIMIT if enhanced_spin else 0.28)
+			ball.vel += tangent*clampf(ball.side*transfer,-limit,limit)
+			ball.side *= SIDE_CUSHION_RETENTION if enhanced_spin else 0.55
 			if first_contact != -1:
 				cushion_after_contact = true
 
