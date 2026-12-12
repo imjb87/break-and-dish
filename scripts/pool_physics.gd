@@ -18,6 +18,10 @@ const MAX_STEPS := 12
 const DROP_TIME := 0.23
 const BALL_RESTITUTION := 0.97
 const RAIL_RESTITUTION := 0.90
+const SLIDING_OBLIQUE_RESTITUTION := 0.84
+const SLIDING_TANGENT_LOSS := 0.30
+const SLIDING_ROLL_RESTITUTION := 0.80
+const SLIDING_TANGENT_ROLL_RETENTION := 0.60
 const CAPTURE := 23.0
 const CORNER_CAPTURE := 29.5
 const CORNER_GATE := 34.0
@@ -64,6 +68,7 @@ var shot_time := 0.0
 var last_power := 0.0
 var white_rail_hits := 0
 var oblique_rail_loss := true
+var sliding_rail_loss := true
 var continuous_contacts := true
 var contact_mask := 0
 var pocketed_balls: Array[int] = []
@@ -428,19 +433,28 @@ func _cushions(ball: Ball) -> void:
 			var restitution := ROLL_RESTITUTION if rolling else RAIL_RESTITUTION
 			# Empirical oblique cushion loss from the recorded rebound sequence.
 			# Preserve the established head-on restitution and smoothly blend for angled impacts.
+			var tangent := n.orthogonal()
+			var tangent_speed := ball.vel.dot(tangent)
+			var weight := clampf(absf(tangent_speed)/maxf(1.0,absf(speed))*8.0,0.0,1.0)
 			if rolling and oblique_rail_loss:
-				var tangent := n.orthogonal()
-				var tangent_speed := ball.vel.dot(tangent)
-				var weight := clampf(absf(tangent_speed)/maxf(1.0,absf(speed))*8.0,0.0,1.0)
 				restitution = lerpf(ROLL_RESTITUTION,0.55,weight)
 				ball.vel -= tangent*tangent_speed*0.20*weight
+			elif not rolling and sliding_rail_loss:
+				# Sliding impacts lose tangential energy as well as normal speed.
+				# Keep the established head-on response; blend by incidence angle.
+				restitution = lerpf(RAIL_RESTITUTION,SLIDING_OBLIQUE_RESTITUTION,weight)
+				ball.vel -= tangent*tangent_speed*SLIDING_TANGENT_LOSS*weight
 			ball.vel -= n*(1.0+restitution)*speed
 			if rolling:
 				ball.roll = ball.vel
 			else:
 				var roll_normal := ball.roll.dot(n)
+				var roll_restitution := RAIL_RESTITUTION*0.65
+				if sliding_rail_loss:
+					roll_restitution = lerpf(roll_restitution,SLIDING_ROLL_RESTITUTION,weight)
+					ball.roll -= tangent*ball.roll.dot(tangent)*(1.0-SLIDING_TANGENT_ROLL_RETENTION)*weight
 				if roll_normal<0.0:
-					ball.roll -= n*(1.0+RAIL_RESTITUTION*0.65)*roll_normal
+					ball.roll -= n*(1.0+roll_restitution)*roll_normal
 			ball.vel += n.orthogonal()*clampf(ball.side*0.18,-absf(speed)*0.28,absf(speed)*0.28)
 			ball.side *= 0.55
 			if first_contact != -1:
