@@ -93,6 +93,7 @@ var palette_yellow := false
 var selected_number := -1
 var palette_sprites: Array[Sprite2D] = []
 var cloth_grain: ImageTexture
+var cue_shadow_texture: ImageTexture
 var table_sprite: Sprite2D
 var background_layer: Node2D
 const TABLE_MATERIAL = preload("res://assets/table_material.gdshader")
@@ -101,6 +102,7 @@ const WHITE_SETUP_RECT := Rect2(960,19.5,72,29.5)
 func _ready() -> void:
 	font = ThemeDB.fallback_font
 	_make_cloth_grain()
+	_make_cue_shadow()
 	background_layer = Node2D.new()
 	background_layer.z_index = -2
 	add_child(background_layer)
@@ -497,7 +499,7 @@ func _draw_cue_shadow() -> void:
 	var d := b-a
 	var low := 0.0
 	var high := 1.0
-	var inset := 7.0
+	var inset := 11.0
 	for axis in range(2):
 		var mn := (Physics.LEFT if axis==0 else Physics.TOP)+inset
 		var mx := (Physics.RIGHT if axis==0 else Physics.BOTTOM)-inset
@@ -513,12 +515,35 @@ func _draw_cue_shadow() -> void:
 		return
 	var start := a+d*low
 	var finish := a+d*high
-	draw_line(start,finish,Color(0.025,0.06,0.075,0.07),13.0,true)
-	draw_line(start,finish,Color(0.025,0.06,0.075,0.10),9.0,true)
-	draw_line(start,finish,Color(0.025,0.06,0.075,0.15),5.0,true)
+	var projected := finish-start
+	draw_set_transform(start,projected.angle()-PI*0.5,Vector2.ONE)
+	draw_texture_rect(cue_shadow_texture,Rect2(-11.0,0.0,22.0,projected.length()),false)
+	draw_set_transform(Vector2.ZERO)
+
+func _make_cue_shadow() -> void:
+	var image := Image.create(64,256,false,Image.FORMAT_RGBA8)
+	for y in range(256):
+		var t := float(y)/255.0
+		var end_fade := smoothstep(0.0,0.025,t)*(1.0-smoothstep(0.975,1.0,t))
+		for x in range(64):
+			var u := float(x)/63.0*2.0-1.0
+			var sigma := lerpf(0.21,0.36,t)
+			var a := exp(-0.5*pow(u/sigma,2.0))*0.28*end_fade*(1.0-smoothstep(0.8,1.0,absf(u)))
+			image.set_pixel(x,y,Color(0.025,0.06,0.075,a))
+	cue_shadow_texture = ImageTexture.create_from_image(image)
 
 func _draw_return() -> void:
 	draw_texture_rect(RETURN_TEXTURE,Rect2(290,664,700,44),false)
+	# Contact shadows inside the return well, under the same rolling sprites.
+	for i in range(mini(return_progress.size(),sim.return_numbers.size())):
+		if return_progress[i]<0.0:
+			continue
+		var radius := _return_radius(sim.return_numbers[i])
+		var destination := _return_destination(i)
+		var entrance := Vector2(294.0+radius,686.0)
+		var location := entrance.lerp(destination,1.0-pow(1.0-return_progress[i],1.7))
+		var size := Vector2(radius*2.0,radius*1.4)
+		draw_texture_rect(BALL_SHADOW,Rect2(location+Vector2(0.0,radius*0.24)-size*0.5,size),false,Color(1,1,1,0.72))
 
 func _make_sphere() -> Sprite2D:
 	var sprite := Sprite2D.new()
@@ -722,8 +747,8 @@ func _draw_guide() -> void:
 		trace_origin = origin
 	var target: Vector2 = cached_trace["point"]
 	_guide_line(origin,target)
-	guide_layer.draw_arc(target,Physics.WHITE_RADIUS,0,TAU,48,Color("#10161b"),4.5,true)
-	guide_layer.draw_arc(target,Physics.WHITE_RADIUS,0,TAU,48,Color(1,1,1,0.98),2.0,true)
+	guide_layer.draw_arc(target,Physics.WHITE_RADIUS,0,TAU,48,Color(0.04,0.07,0.08,0.68),3.4,true)
+	guide_layer.draw_arc(target,Physics.WHITE_RADIUS,0,TAU,48,Color(1,1,1,0.92),1.8,true)
 	if cached_trace["ball"]>=0:
 		var hit: Vector2 = sim.balls[cached_trace["ball"]].pos
 		var outgoing := (hit-target).normalized()
@@ -736,10 +761,10 @@ func _draw_guide() -> void:
 func _guide_line(a: Vector2,b: Vector2) -> void:
 	if a.distance_squared_to(b)<1.0:
 		return
-	guide_layer.draw_line(a,b,Color("#111b22"),5.2,true)
-	guide_layer.draw_circle(b,2.6,Color("#111b22"),true,-1,true)
-	guide_layer.draw_line(a,b,Color(1,1,1,0.98),2.8,true)
-	guide_layer.draw_circle(b,1.4,Color(1,1,1,0.98),true,-1,true)
+	guide_layer.draw_line(a,b,Color(0.04,0.07,0.08,0.64),3.6,true)
+	guide_layer.draw_circle(b,1.8,Color(0.04,0.07,0.08,0.64),true,-1,true)
+	guide_layer.draw_line(a,b,Color(1,1,1,0.92),1.8,true)
+	guide_layer.draw_circle(b,0.9,Color(1,1,1,0.92),true,-1,true)
 
 func _center_label(p: Vector2,s: String,size: int,color: Color=TEXT) -> void:
 	var w := font.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x
