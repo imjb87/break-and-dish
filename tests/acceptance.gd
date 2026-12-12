@@ -136,7 +136,7 @@ func _run() -> void:
 	slow.vel = Vector2(45.0,0.0)
 	slow.roll = slow.vel
 	settle(sim)
-	check(sim.shot_time<2.8 and sim.shot_distance>20.0,"low-speed settle within 2.8 seconds without abrupt freeze")
+	check(sim.shot_time<3.0 and sim.shot_distance>55.0,"low-speed settle within 3 seconds without abrupt freeze")
 	# A central approach still pots the smaller cue ball through each middle mouth.
 	for top in [true,false]:
 		sim.empty_table()
@@ -230,6 +230,26 @@ func _run() -> void:
 	scene._process(0.08)
 	check(not scene.ball_in_hand and not scene.break_placement and scene.sim.moving(),"shooting consumes placement")
 	check(scene.cue_layer.z_index>scene.ball_sprites[0].z_index,"cue renders over balls")
+	# Verify the fall and the separate under-table return stages in the actual scene.
+	scene.drill = true
+	scene._reset()
+	var falling = scene.sim.balls[1]
+	falling.active = true
+	falling.pos = Vector2(640.0,Physics.TOP+2.0)
+	falling.previous_pos = falling.pos
+	scene.sim._pot(falling,scene.sim.pockets[1])
+	scene._process(0.10)
+	check(falling.drop>0.0 and scene.ball_sprites[1].visible and scene.ball_sprites[1].modulate.a>0.9,"ball remains visible during pocket entry")
+	check(not scene.return_sprites[0].visible,"return hidden during drop")
+	for tick in range(30):
+		scene._process(1.0/60.0)
+	check(not scene.ball_sprites[1].visible and not scene.return_sprites[0].visible,"ball descends before return starts")
+	for tick in range(42):
+		scene._process(1.0/60.0)
+	check(scene.return_sprites[0].visible and scene.return_progress[0]>0.0 and scene.return_progress[0]<0.5,"delayed return starts rolling rather than appearing at destination")
+	for tick in range(120):
+		scene._process(1.0/60.0)
+	check(scene.return_progress[0]>=1.0 and scene.return_sprites[0].position.distance_to(Vector2(946,694))<0.01,"return completes at tray destination")
 	scene.queue_free()
 	print("ACCEPTANCE FAILURES ",failures)
 	quit(1 if failures else 0)
