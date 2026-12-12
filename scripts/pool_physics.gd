@@ -343,12 +343,12 @@ func _integrate(dt: float) -> void:
 		if ball.vel == Vector2.ZERO and ball.roll == Vector2.ZERO and (not physical_contacts or absf(ball.side)<=0.01):
 			continue
 		var displacement := ball.vel*dt
+		if physical_contacts:
+			displacement = _cloth_step(ball,dt)
 		if ball.kind == Kind.WHITE:
 			shot_distance += displacement.length()
 		ball.pos += displacement
-		if physical_contacts:
-			_cloth_step(ball,dt)
-		else:
+		if not physical_contacts:
 			var slip := ball.vel-ball.roll
 			if slip.length()>1.0:
 				var grip := SLIDE
@@ -372,11 +372,10 @@ func _integrate(dt: float) -> void:
 		var angular := Vector3(-ball.roll.y,ball.roll.x,ball.side)/ball.radius
 		if angular.length_squared()>0.001:
 			ball.orientation = (Basis(angular.normalized(),angular.length()*dt)*ball.orientation).orthonormalized()
-		if ball.vel.length_squared()<STOP_SPEED*STOP_SPEED and ball.roll.length_squared()<STOP_SPEED*STOP_SPEED:
+		if not physical_contacts and ball.vel.length_squared()<STOP_SPEED*STOP_SPEED and ball.roll.length_squared()<STOP_SPEED*STOP_SPEED:
 			ball.vel = Vector2.ZERO
 			ball.roll = Vector2.ZERO
-			if not physical_contacts:
-				ball.side = 0.0
+			ball.side = 0.0
 		# A ball crossing an open throat is committed before the back jaw can reflect it.
 		if not physical_contacts:
 			_capture_throat(ball)
@@ -408,21 +407,33 @@ static func _set_omega(ball: Ball,w: Vector3) -> void:
 static func _energy(ball: Ball) -> float:
 	return 0.5*ball.mass*(ball.vel.length_squared()+INERTIA_FACTOR*(ball.roll.length_squared()+ball.side*ball.side))
 
-static func _cloth_step(ball: Ball,dt: float) -> void:
-	# Coulomb sliding friction acts against velocity of the bottom contact,
-	# not the heading of the centre. Integrate exactly to the rolling transition.
+static func _cloth_step(ball: Ball,dt: float) -> Vector2:
+	# Exact free-flight displacement for each constant-acceleration phase.
+	# Friction acts against contact-point slip, including during screw reversal.
+	var displacement := Vector2.ZERO
 	var slip := ball.vel-ball.roll
 	var a := CLOTH_SLIDE_MU*GRAVITY
-	var skid_time := minf(dt,slip.length()/((1.0+1.0/INERTIA_FACTOR)*a))
+	var transition := slip.length()/((1.0+1.0/INERTIA_FACTOR)*a)
+	var skid_time := minf(dt,transition)
 	if skid_time>0.0:
+		var initial := ball.vel
 		var dv := slip.normalized()*a*skid_time
 		ball.vel -= dv
 		ball.roll += dv/INERTIA_FACTOR
+		displacement += (initial+ball.vel)*0.5*skid_time
+	if skid_time>=transition:
+		ball.roll = ball.vel
 	var remaining := dt-skid_time
 	if remaining>0.0:
-		ball.vel = ball.vel.move_toward(Vector2.ZERO,CLOTH_ROLL_MU*GRAVITY*remaining)
+		var initial := ball.vel
+		var deceleration := CLOTH_ROLL_MU*GRAVITY
+		var stop_time := initial.length()/deceleration
+		var roll_time := minf(remaining,stop_time)
+		ball.vel = Vector2.ZERO if remaining>=stop_time else initial.move_toward(Vector2.ZERO,deceleration*roll_time)
 		ball.roll = ball.vel
+		displacement += (initial+ball.vel)*0.5*roll_time
 	ball.side = move_toward(ball.side,0.0,ball.radius*SPIN_DECEL*dt)
+	return displacement
 
 static func _apply_impulse(ball: Ball,arm: Vector3,j: Vector3) -> void:
 	ball.vel += Vector2(j.x,j.y)/ball.mass
