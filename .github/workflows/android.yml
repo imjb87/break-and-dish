@@ -86,6 +86,7 @@ jobs:
             ~/.local/share/godot/app_userdata/Break & Dish/spin.png
             ~/.local/share/godot/app_userdata/Break & Dish/action.png
             ~/.local/share/godot/app_userdata/Break & Dish/wide.png
+            ~/.local/share/godot/app_userdata/Break & Dish/pickup.png
             ~/.local/share/godot/app_userdata/Break & Dish/hud.png
             ~/.local/share/godot/app_userdata/Break & Dish/tray.png
             ~/.local/share/godot/app_userdata/Break & Dish/power.png
