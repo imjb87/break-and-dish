@@ -73,6 +73,11 @@ const CORNER_GATE := 30.5
 const SIDE_GATE := 15.0
 # Cavity diameters must not exceed the chord between the jaw ends.
 const CORNER_OPENING := 24.0
+# Slate-level corner throat follows the unchanged cushion endpoints.
+const CORNER_THROAT_HALF_WIDTH := 34.0/sqrt(2.0)
+const CORNER_THROAT_JAW_DEPTH := 26.0/sqrt(2.0)
+const CORNER_THROAT_CAP := 8.0
+const CORNER_THROAT_RECESS := 3.0
 const MIDDLE_OPENING := 22.0
 
 enum Kind { WHITE, RED, YELLOW, BLACK }
@@ -603,6 +608,25 @@ func _capture(ball: Ball) -> void:
 static func pocket_opening(pocket: Vector2) -> float:
 	return MIDDLE_OPENING if absf(pocket.x-CENTRE.x)<1.0 else CORNER_OPENING
 
+static func corner_throat_recess(p: Vector2,pocket: Vector2) -> float:
+	if absf(pocket.x-CENTRE.x)<1.0:
+		return 0.0
+	var inward := _pocket_inward(pocket)
+	var offset := p-pocket
+	var axial := offset.dot(inward)
+	var lateral := absf(offset.dot(inward.orthogonal()))
+	if axial<=0.0 or lateral>=CORNER_THROAT_HALF_WIDTH:
+		return 0.0
+	var cap_y := maxf(0.0,axial-CORNER_THROAT_JAW_DEPTH)/CORNER_THROAT_CAP
+	var shape := sqrt(pow(lateral/CORNER_THROAT_HALF_WIDTH,2.0)+cap_y*cap_y)
+	var inside := 1.0-smoothstep(0.78,1.0,shape)
+	return CORNER_THROAT_RECESS*inside*smoothstep(0.0,4.0,axial)
+
+static func pocket_support_depth(p: Vector2,pocket: Vector2,radius: float) -> float:
+	var gap := clampf(pocket_opening(pocket)-p.distance_to(pocket),0.0,radius)
+	var lip := radius-sqrt(maxf(0.0,radius*radius-gap*gap))
+	return minf(radius,lip+corner_throat_recess(p,pocket)*(1.0-gap/radius))
+
 static func pocket_centre_limit(ball: Ball) -> float:
 	# The full sphere must fit inside the drawn pocket boundary, not 65% of it.
 	return pocket_opening(ball.drop_target)-ball.radius-0.5
@@ -651,15 +675,14 @@ func _pocket_step(ball: Ball,dt: float) -> void:
 			var gap := maxf(0.0,opening-next.length())
 			# A sphere supported by the lip drops by R-sqrt(R²-gap²).
 			# Once the complete centre clearance is reached, it is free.
-			var support_depth := ball.radius-sqrt(maxf(0.0,ball.radius*ball.radius-gap*gap))
+			var support_depth := pocket_support_depth(pocket+next,pocket,ball.radius)
 			var free_depth := ball.drop_depth+ball.drop_vz*dt+0.5*GRAVITY*dt*dt
 			if next.length()>limit and free_depth>support_depth:
 				var initial := ball.drop_velocity
 				var slope := maxf(POCKET_ENTRY_SLOPE,minf(0.75,gap/maxf(1.0,ball.radius)))
 				ball.drop_velocity += toward*GRAVITY*slope/(1.0+INERTIA_FACTOR)*dt
 				ball.pos += (initial+ball.drop_velocity)*0.5*dt
-				var new_gap := clampf(opening-ball.pos.distance_to(pocket),0.0,ball.radius)
-				var next_depth := ball.radius-sqrt(maxf(0.0,ball.radius*ball.radius-new_gap*new_gap))
+				var next_depth := pocket_support_depth(ball.pos,pocket,ball.radius)
 				ball.drop_depth = minf(free_depth,next_depth)
 				ball.drop_vz = maxf(0.0,(ball.drop_depth-minf(support_depth,ball.drop_depth))/dt)
 				ball.drop_omega = Vector3(-ball.drop_velocity.y,ball.drop_velocity.x,0.0)/ball.radius
