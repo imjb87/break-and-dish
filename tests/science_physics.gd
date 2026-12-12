@@ -129,6 +129,32 @@ func _initialize() -> void:
 	var soft := contact_roll(0.35,0.8,90.0)
 	print("SCIENCE DRAW AT CONTACT close ",close," far ",far," soft ",soft)
 	check(close<far and close<soft,"screw wears off with travel and slower stroke")
+	# Full head-on shot trajectories: residual spin should change the
+	# direction of the white after contact, not just its launch speed.
+	var draw := head_on_finish(0.8)
+	var follow := head_on_finish(-0.8)
+	print("SCIENCE POSITION draw displacement ",draw," follow displacement ",follow)
+	check(draw< -20.0 and follow>20.0,"head-on screw and follow move the white in opposite directions")
+	# Equal-mass object-ball stun, avoiding the smaller English white's
+	# mass difference. Friction and non-unit restitution perturb 90 degrees.
+	sim.empty_table()
+	var a = sim.balls[1]
+	var b = sim.balls[2]
+	a.active = true
+	b.active = true
+	a.pos = Vector2(500,372)
+	b.pos = a.pos+Vector2(a.radius+b.radius-0.001,0)
+	a.vel = Vector2(700,150)
+	sim._collide(1,2,Physics.STEP,false)
+	check(absf(a.vel.normalized().dot(b.vel.normalized()))<0.15,"equal-mass stun cut is approximately a right-angle separation")
+	check(b.vel.y>0.0,"cut-induced throw follows tangential contact slip")
+	var throw_left := spin_throw(-300.0)
+	var throw_right := spin_throw(300.0)
+	check(throw_left<0.0 and throw_right>0.0 and absf(throw_left+throw_right)<0.01,"opposite side mirrors spin-induced throw")
+	var reverse := angled_rail(600.0,false)
+	var running := angled_rail(-600.0,false)
+	check(running>reverse,"running side retains more tangential speed than reverse side")
+	check(angled_rail(600.0,true)<running,"jaw and rail responses remain distinct")
 	# Validate complete physical-profile shots (including high speed break).
 	sim.rack()
 	check(sim.strike(Vector2.RIGHT,1.0),"physical profile accepts break")
@@ -164,3 +190,47 @@ func contact_roll(power: float,tip: float,distance: float) -> float:
 		if sim.first_contact>=1:
 			return white.roll.x
 	return 100000.0
+
+func head_on_finish(tip: float) -> float:
+	var sim := Physics.new()
+	sim.empty_table()
+	var white = sim.balls[0]
+	var object = sim.balls[1]
+	white.pos = Vector2(500,372)
+	white.previous_pos = white.pos
+	object.active = true
+	object.pos = Vector2(550,372)
+	object.previous_pos = object.pos
+	sim.strike(Vector2.RIGHT,0.65,Vector2(0,tip))
+	for tick in range(240):
+		sim.advance(Physics.STEP)
+		if sim.first_contact>=1:
+			var at_contact: float = white.pos.x
+			for after in range(120):
+				sim.advance(Physics.STEP)
+			return white.pos.x-at_contact
+	return 0.0
+
+func spin_throw(side: float) -> float:
+	var sim := Physics.new()
+	sim.empty_table()
+	var a = sim.balls[1]
+	var b = sim.balls[2]
+	a.active = true
+	b.active = true
+	a.pos = Vector2(500,372)
+	b.pos = a.pos+Vector2(a.radius+b.radius-0.001,0)
+	a.vel = Vector2(700,0)
+	a.side = side
+	sim._collide(1,2,Physics.STEP,false)
+	return b.vel.y
+
+func angled_rail(side: float,jaw: bool) -> float:
+	var sim := Physics.new()
+	sim.empty_table()
+	var white = sim.balls[0]
+	white.vel = Vector2(400,-600)
+	white.roll = white.vel
+	white.side = side
+	Physics._rail_impulse(white,Vector2.DOWN,jaw)
+	return white.vel.x
