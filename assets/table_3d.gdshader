@@ -22,7 +22,7 @@ void fragment(){
 	float cloth=smoothstep(0.10,0.22,min(c.g,c.b)-c.r);
 	float grain_value=texture(grain,p/128.0).r-0.5;
 	float weave=texture(grain,p/vec2(180.0,42.0)).r-0.5;
-	c.rgb+=vec3(grain_value*0.018+weave*0.012)*cloth;
+	c.rgb+=vec3(grain_value*0.009+weave*0.006)*cloth;
 	if(break_wash && p.x>=160.0 && p.x<=400.0 && p.y>=132.0 && p.y<=612.0){
 		c.rgb=mix(c.rgb,vec3(0.90,0.97,1.0),0.20);
 	}
@@ -33,7 +33,7 @@ void fragment(){
 			c.rgb=mix(c.rgb,mark.rgb,mark.a);
 		}
 	}
-	ALBEDO=c.rgb;
+	ALBEDO=c.rgb*0.72;
 	ROUGHNESS=mix(0.66,0.95,cloth);
 	SPECULAR=mix(0.25,0.12,cloth);
 }
