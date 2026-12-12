@@ -3,6 +3,7 @@ const Physics = preload("res://scripts/pool_physics.gd")
 
 func _initialize() -> void:
 	var sim := Physics.new()
+	sim.physical_contacts = false
 	var failures := 0
 	if sim.balls.size()!=16:
 		failures += 1
@@ -86,6 +87,7 @@ func _initialize() -> void:
 
 func vertical_spin(enhanced: bool,tip: float,separation: float) -> float:
 	var sim := Physics.new()
+	sim.physical_contacts = false
 	sim.enhanced_spin = enhanced
 	sim.empty_table()
 	var white = sim.balls[0]
@@ -107,6 +109,7 @@ func vertical_spin(enhanced: bool,tip: float,separation: float) -> float:
 
 func side_spin(enhanced: bool,tip: float) -> float:
 	var sim := Physics.new()
+	sim.physical_contacts = false
 	sim.enhanced_spin = enhanced
 	sim.empty_table()
 	var white = sim.balls[0]
@@ -121,6 +124,7 @@ func side_spin(enhanced: bool,tip: float) -> float:
 
 func cushion_ratio(speed: float) -> float:
 	var sim := Physics.new()
+	sim.physical_contacts = false
 	sim.empty_table()
 	var white = sim.balls[0]
 	white.pos = Vector2(460.0,Physics.TOP+Physics.WHITE_RADIUS-0.05)
