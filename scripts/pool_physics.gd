@@ -205,7 +205,7 @@ func strike(direction: Vector2, power: float, spin: Vector2 = Vector2.ZERO) -> b
 		# Screen's 0.87 marker limit maps to a conservative 0.5R chalked-tip offset.
 		var offset := tip*(MAX_TIP_OFFSET/0.87)
 		balls[0].roll = direction.normalized()*speed*(-offset.y/INERTIA_FACTOR)
-		balls[0].side = offset.x*speed/INERTIA_FACTOR
+		balls[0].side = -offset.x*speed/INERTIA_FACTOR # right English is clockwise in screen coordinates
 		return true
 	var vertical_gain := (DRAW_GAIN if tip.y>0.0 else FOLLOW_GAIN) if enhanced_spin else 2.05
 	balls[0].roll = direction.normalized()*speed*(-tip.y*vertical_gain)
