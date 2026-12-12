@@ -20,6 +20,21 @@ func _initialize() -> void:
 		print("RECORDED LAUNCH ",power," observed ",observed," engine ",speed," relative error ",error)
 		if error>0.15:
 			failed = true
+	# Low pull is a playability calibration, not a measured reference.
+	# Keep tiny shots available, boost gentle shots, and preserve the 36% anchor.
+	var previous := 0.0
+	for i in range(1,101):
+		var speed := Physics.shot_speed(float(i)/100.0)
+		if speed <= previous:
+			failed = true
+		previous = speed
+	for sample in [[0.05,40.0],[0.10,103.0],[0.20,262.0],[0.25,355.0],[0.36,580.0],[1.0,3000.0]]:
+		var speed := Physics.shot_speed(float(sample[0]))
+		print("POWER CURVE ",sample[0]," speed ",speed)
+		if absf(speed-float(sample[1]))>3.0:
+			failed = true
+	if Physics.shot_speed(0.0)!=0.0:
+		failed = true
 	# Full-power break/rail stress test, with substepping active.
 	sim.rack()
 	sim.strike(Vector2.RIGHT,1.0)
