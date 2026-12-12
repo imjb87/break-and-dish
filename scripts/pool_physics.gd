@@ -44,8 +44,10 @@ const POCKET_WALL_E := 0.30
 const POCKET_WALL_TANGENT := 0.75
 const POCKET_FLOOR_DEPTH := RADIUS*1.7
 const POCKET_FLOOR_E := 0.20
-const POCKET_SLOPE := 0.20
-const POCKET_FLOOR_DAMPING := 7.0
+const POCKET_SLOPE := 0.085
+const POCKET_FLOOR_DAMPING := 3.0
+const POCKET_FLOOR_WALL_E := 0.12
+const POCKET_FLOOR_WALL_TANGENT := 0.94
 const MIDDLE_BACK_E := 0.55
 const MIDDLE_BACK_SLOPE := 0.17
 const STOP_SPEED := 5.0
@@ -561,13 +563,20 @@ func _pocket_step(ball: Ball,dt: float) -> void:
 	var inward := _pocket_inward(pocket)
 	var middle := absf(pocket.x-CENTRE.x)<1.0
 	var limit := pocket_opening(pocket)-ball.radius*0.65
-	var chute := pocket-inward*limit*0.55
+	var chute := pocket+inward*limit*0.80
 	if ball.drop_stage==2:
 		ball.drop_depth += ball.drop_vz*dt+0.5*GRAVITY*dt*dt
 		ball.drop_vz += GRAVITY*dt
+		# The return gully runs inward, underneath the slate lip.
+		# Keep the projected ball moving until the complete sphere is hidden.
+		ball.drop_velocity += inward*GRAVITY*0.18*dt
+		ball.drop_velocity *= exp(-2.0*dt)
 		ball.pos += ball.drop_velocity*dt
-		ball.drop_velocity *= exp(-10.0*dt)
-		if ball.drop_depth>=DROP_DEPTH:
+		ball.drop_depth = minf(DROP_DEPTH,ball.drop_depth)
+		ball.drop_omega = Vector3(-ball.drop_velocity.y,ball.drop_velocity.x,0.0)/ball.radius
+		if ball.drop_omega.length_squared()>0.00001:
+			ball.orientation = (Basis(ball.drop_omega.normalized(),ball.drop_omega.length()*dt)*ball.orientation).orthonormalized()
+		if ball.drop_depth>=DROP_DEPTH and (ball.pos-pocket).dot(inward)>=pocket_opening(pocket)*0.82+ball.radius:
 			ball.drop_depth = DROP_DEPTH
 			ball.drop = 0.0
 			_commit_pot(ball)
@@ -576,7 +585,7 @@ func _pocket_step(ball: Ball,dt: float) -> void:
 	# floor can bounce the ball, and its slope leads into a separate chute.
 	var grounded := ball.drop_stage==1 and ball.drop_depth>=POCKET_FLOOR_DEPTH-0.001 and absf(ball.drop_vz)<1.0
 	if grounded:
-		ball.drop_velocity += (chute-ball.pos).normalized()*GRAVITY*POCKET_SLOPE*dt
+		ball.drop_velocity += (chute-ball.pos).normalized()*GRAVITY*POCKET_SLOPE/(1.0+INERTIA_FACTOR)*dt
 		ball.drop_velocity *= exp(-POCKET_FLOOR_DAMPING*dt)
 		ball.drop_omega = Vector3(-ball.drop_velocity.y,ball.drop_velocity.x,0.0)/ball.radius
 	else:
@@ -613,7 +622,9 @@ func _pocket_step(ball: Ball,dt: float) -> void:
 			ball.drop_vz = v.z
 		else:
 			var outward := ball.drop_velocity.dot(normal)
-			ball.drop_velocity = (ball.drop_velocity-normal*outward)*POCKET_WALL_TANGENT-normal*outward*POCKET_WALL_E
+			var tangent_retention := POCKET_FLOOR_WALL_TANGENT if ball.drop_stage==1 else POCKET_WALL_TANGENT
+			var restitution := POCKET_FLOOR_WALL_E if ball.drop_stage==1 else POCKET_WALL_E
+			ball.drop_velocity = (ball.drop_velocity-normal*outward)*tangent_retention-normal*outward*restitution
 		ball.drop_omega *= 0.8
 	if ball.drop_depth>=POCKET_FLOOR_DEPTH:
 		if not grounded:
@@ -625,10 +636,10 @@ func _pocket_step(ball: Ball,dt: float) -> void:
 			ball.drop_stage = 1
 		# Only enter the chute after contacting the floor and reaching
 		# its outlet. No fixed animation timer commits the pot.
-		if ball.pos.distance_to(chute)<ball.radius*0.55 and absf(ball.drop_vz)<1.0:
+		if ball.pos.distance_to(chute)<ball.radius*0.35 and absf(ball.drop_vz)<1.0 and ball.drop_velocity.dot(inward)>=0.0:
 			ball.drop_stage = 2
 			ball.drop_vz = 0.0
-			ball.drop_velocity *= 0.45
+			ball.drop_velocity = inward*maxf(0.0,ball.drop_velocity.dot(inward))+ball.drop_velocity.slide(inward)*0.25
 	if ball.drop_omega.length_squared()>0.00001:
 		ball.orientation = (Basis(ball.drop_omega.normalized(),ball.drop_omega.length()*dt)*ball.orientation).orthonormalized()
 
