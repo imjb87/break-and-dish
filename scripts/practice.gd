@@ -48,6 +48,11 @@ var anchor := Vector2.ZERO
 var previous := Vector2.ZERO
 var travelled := 0.0
 var placing := false
+var break_placement := true
+var ball_in_hand := false
+var white_drag_offset := Vector2.ZERO
+const RETURN_SPEED := 0.62
+const RETURN_DELAY := 0.70
 var spin := Vector2.ZERO
 var spin_open := false
 var wheel_offset := 0.0
@@ -80,6 +85,7 @@ var return_sprites: Array[Sprite2D] = []
 var hud_sprites: Array[Sprite2D] = []
 var spin_layer: Node2D
 var guide_layer: Node2D
+var cue_layer: Node2D
 var editor_mode := true
 var palette_yellow := false
 var selected_number := -1
@@ -119,6 +125,10 @@ func _ready() -> void:
 	guide_layer.z_index = 2
 	add_child(guide_layer)
 	guide_layer.draw.connect(_draw_guide)
+	cue_layer = Node2D.new()
+	cue_layer.z_index = 2
+	add_child(cue_layer)
+	cue_layer.draw.connect(_aim)
 	spin_layer = Node2D.new()
 	spin_layer.z_index = 3
 	add_child(spin_layer)
@@ -148,10 +158,14 @@ func _process(delta: float) -> void:
 		spin_tween = next_spin
 		dirty = true
 	while return_progress.size()<sim.pocketed_balls.size():
-		return_progress.append(-Physics.DROP_TIME*1.8)
+		return_progress.append(-(Physics.DROP_TIME+RETURN_DELAY)*RETURN_SPEED)
 	for i in range(return_progress.size()):
 		if return_progress[i]<1.0:
-			return_progress[i] = minf(1.0,return_progress[i]+delta*1.8)
+			var next := minf(1.0,return_progress[i]+delta*RETURN_SPEED)
+			# Stagger multiple balls so they follow each other through the channel.
+			if i>0 and return_progress[i-1]<0.42:
+				next = minf(next,0.0)
+			return_progress[i] = next
 			dirty = true
 	frame_ms = lerpf(frame_ms,delta*1000.0,0.08)
 	if delta>0.025:
@@ -161,7 +175,9 @@ func _process(delta: float) -> void:
 		stroke_left = maxf(0.0,stroke_left-delta)
 		power = stroke_power*stroke_left/STROKE_TIME
 		if stroke_left<=0.0:
-			sim.strike(stroke_direction,stroke_power,stroke_spin)
+			if sim.strike(stroke_direction,stroke_power,stroke_spin):
+				break_placement = false
+				ball_in_hand = false
 			spin = Vector2.ZERO
 			power = 0.0
 		dirty = true
@@ -171,12 +187,17 @@ func _process(delta: float) -> void:
 	if was_moving and not sim.moving():
 		trace_angle = INF
 		dirty = true
-	if not sim.moving() and not sim.balls[0].active and not placing:
-		placing = true
-		dirty = true
+	if not sim.moving() and not sim.balls[0].active:
+		if sim.respot_white():
+			break_placement = false
+			ball_in_hand = true
+			placing = false
+			trace_angle = INF
+			dirty = true
 	if dirty or show_diagnostics:
 		_sync_spheres()
 		guide_layer.queue_redraw()
+		cue_layer.queue_redraw()
 		spin_layer.queue_redraw()
 		queue_redraw()
 		dirty = false
@@ -280,6 +301,9 @@ func _begin(id: int,p: Vector2) -> void:
 	travelled = 0.0
 	if placing and AIM_RECT.has_point(p):
 		gesture = "place"
+	elif (break_placement or ball_in_hand) and p.distance_to(sim.balls[0].pos)<=Physics.WHITE_RADIUS+14.0:
+		gesture = "white_drag"
+		white_drag_offset = sim.balls[0].pos-p
 	elif Rect2(POWER_RECT.position+Vector2(side_left_delta,0),POWER_RECT.size).has_point(p) and not placing:
 		gesture = "power"
 		power_grab = p.y-POWER_TOP
@@ -305,7 +329,15 @@ func _drag(id: int,p: Vector2) -> void:
 		previous = p
 		return
 	travelled += p.distance_to(previous)
-	if gesture == "fine":
+	if gesture == "white_drag":
+		var destination := p+white_drag_offset
+		var limit_x := Physics.BAULK if break_placement else Physics.RIGHT-Physics.WHITE_RADIUS-0.01
+		destination.x = clampf(destination.x,Physics.LEFT+Physics.WHITE_RADIUS+0.01,limit_x)
+		destination.y = clampf(destination.y,Physics.TOP+Physics.WHITE_RADIUS+0.01,Physics.BOTTOM-Physics.WHITE_RADIUS-0.01)
+		if sim.place_white(destination):
+			trace_angle = INF
+			dirty = true
+	elif gesture == "fine":
 		angle += (p.y-previous.y)*0.00050
 		wheel_offset = fposmod(wheel_offset+p.y-previous.y,8.125)
 	elif gesture == "power":
@@ -365,6 +397,9 @@ func _end(id: int,p: Vector2,cancelled: bool) -> void:
 				angle = offset.angle()
 		elif gesture == "place" and sim.place_white(p):
 			placing = false
+			break_placement = false
+			ball_in_hand = false
+			trace_angle = INF
 	pointer = -2
 	if stroke_left<=0.0:
 		power = 0.0
@@ -399,6 +434,8 @@ func _reset() -> void:
 	angle = 0.0
 	power = 0.0
 	placing = false
+	break_placement = not drill
+	ball_in_hand = false
 	pointer = -2
 	gesture = ""
 
@@ -422,23 +459,23 @@ func _draw() -> void:
 	if not editor_mode:
 		draw_texture_rect(UI_TEXTURE,Rect2(-80,0,1440,720),false)
 	_draw_return()
-	if not sim.moving() and not placing:
-		_aim()
 	for ball in sim.balls:
 		if ball.active:
 			_ball_shadow(sim.render_position(ball),ball.radius,1.0)
 		elif ball.drop>0.0:
-			var fraction := ball.drop/Physics.DROP_TIME
-			_ball_shadow(ball.pos,ball.radius*sqrt(fraction),fraction)
+			var progress := 1.0-ball.drop/Physics.DROP_TIME
+			_ball_shadow(ball.pos,ball.radius,1.0-smoothstep(0.0,0.40,progress))
 	_hud()
 	if editor_mode and selected_number>=0 and gesture=="editor_place" and AIM_RECT.has_point(previous):
 		draw_circle(previous,Physics.RADIUS,Color(1.0,1.0,1.0,0.4),false,2.0,true)
 	if placing:
-		_label(Vector2(447,641),"Scratch — tap to place the white",17)
+		_label(Vector2(447,641),"Tap to place the white",17)
 		if gesture == "place":
 			draw_circle(previous,Physics.WHITE_RADIUS,Color(1,1,1,0.65) if sim.can_place_white(previous) else Color(1,0.2,0.2,0.6))
-	elif sim.moving():
-		pass
+	elif not sim.moving() and (break_placement or ball_in_hand):
+		var white_position: Vector2 = sim.balls[0].pos
+		var radius := Physics.WHITE_RADIUS+5.0
+		draw_arc(white_position,radius,0.0,TAU,48,Color(1,1,1,0.55),1.5,true)
 	if show_diagnostics and not spin_open:
 		_label(Vector2(180,674),"%d FPS  •  %.1f ms  •  slow %d" % [Engine.get_frames_per_second(),frame_ms,slow_frames],15)
 		_label(Vector2(180,692),"%.0f%% / %.2f lengths / %.2fs" % [sim.last_power*100.0,sim.shot_distance/960.0,sim.shot_time],12)
@@ -468,6 +505,8 @@ func _sphere(sprite: Sprite2D,p: Vector2,r: float,kind: int,number: int,rotation
 	material.set_shader_parameter("axis_x",rotation.x)
 	material.set_shader_parameter("axis_y",rotation.y)
 	material.set_shader_parameter("axis_z",rotation.z)
+	material.set_shader_parameter("pocket_clip",Vector3(0.0,0.0,-1.0))
+	material.set_shader_parameter("pocket_occlusion",0.0)
 	sprite.show()
 
 func _sync_spheres() -> void:
@@ -477,8 +516,17 @@ func _sync_spheres() -> void:
 		if ball.active:
 			_sphere(sprite,sim.render_position(ball),ball.radius,ball.kind,ball.number,ball.orientation)
 		elif ball.drop>0.0:
-			var fraction := ball.drop/Physics.DROP_TIME
-			_sphere(sprite,ball.pos,ball.radius*sqrt(fraction),ball.kind,ball.number,ball.orientation,fraction)
+			var progress := 1.0-ball.drop/Physics.DROP_TIME
+			var sink := smoothstep(0.22,1.0,progress)
+			var apparent_radius: float = ball.radius*lerpf(1.0,0.46,sink)
+			_sphere(sprite,ball.pos,apparent_radius,ball.kind,ball.number,ball.orientation,1.0-smoothstep(0.88,1.0,progress))
+			var light := lerpf(1.0,0.18,sink)
+			sprite.modulate = Color(light,light,light,sprite.modulate.a)
+			var material := sprite.material as ShaderMaterial
+			var clip_offset: Vector2 = (ball.pos-ball.drop_target)/(apparent_radius+0.5)
+			var opening_radius := 25.0 if absf(ball.drop_target.x-640.0)<1.0 else 31.4
+			material.set_shader_parameter("pocket_clip",Vector3(clip_offset.x,clip_offset.y,opening_radius/(apparent_radius+0.5)))
+			material.set_shader_parameter("pocket_occlusion",smoothstep(0.18,0.43,progress))
 		else:
 			sprite.hide()
 		index += 1
@@ -490,7 +538,7 @@ func _sync_spheres() -> void:
 		var t := return_progress[i]
 		var destination := Vector2(946.0-i*33.0,694.0)
 		var entrance := Vector2(328.0,694.0)
-		var ease := 1.0-pow(1.0-t,2.0)
+		var ease := 1.0-pow(1.0-t,1.7)
 		var location := entrance.lerp(destination,ease)
 		_sphere(sprite,location,14.6,sim.pocketed_balls[i],sim.pocketed_numbers[i],Basis(Vector3.UP,(location.x-entrance.x)/14.6))
 	for sprite in palette_sprites:
@@ -579,15 +627,17 @@ func _draw_spin_layer() -> void:
 		spin_layer.draw_string(font,Vector2(585,84),"CUE SPIN",HORIZONTAL_ALIGNMENT_LEFT,-1,22,Color(1,1,1,t))
 
 func _aim() -> void:
+	if sim.moving() or placing or gesture=="white_drag" or spin_open:
+		return
 	var origin: Vector2 = sim.balls[0].pos
 	var dir := Vector2.from_angle(angle)
 	var tip := origin-dir*(Physics.WHITE_RADIUS+(6.0 if stroke_left<=0.0 else 0.0)+power*240.0)
-	draw_set_transform(tip,angle,Vector2.ONE)
-	draw_texture_rect(CUE_TEXTURE,Rect2(-CUE_LENGTH,-10,CUE_LENGTH,20),false)
-	draw_set_transform(Vector2.ZERO)
+	cue_layer.draw_set_transform(tip,angle,Vector2.ONE)
+	cue_layer.draw_texture_rect(CUE_TEXTURE,Rect2(-CUE_LENGTH,-10,CUE_LENGTH,20),false)
+	cue_layer.draw_set_transform(Vector2.ZERO)
 
 func _draw_guide() -> void:
-	if sim.moving() or placing or stroke_left>0.0 or spin_open or selected_number>=0:
+	if sim.moving() or placing or gesture=="white_drag" or stroke_left>0.0 or spin_open or selected_number>=0:
 		return
 	var origin: Vector2 = sim.balls[0].pos
 	var dir := Vector2.from_angle(angle)
