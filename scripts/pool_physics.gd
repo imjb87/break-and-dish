@@ -14,6 +14,20 @@ const ROLL_DRAG := 3.6
 const ROLL_DAMPING := 0.139
 const ROLL_RESTITUTION := 0.654
 const SLIDE := 600.0
+# Physical profile: metric scale follows the 50.8 mm English object ball.
+# Mathavan et al. (2009/2010), Cross (2008), Alciatore physical properties.
+const PX_PER_METRE := RADIUS/0.0254
+const GRAVITY := 9.81*PX_PER_METRE
+const CLOTH_SLIDE_MU := 0.20
+const CLOTH_ROLL_MU := 0.009
+const SPIN_DECEL := 10.0
+const BALL_MU := 0.05
+const CUSHION_MU := 0.14
+const INERTIA_FACTOR := 0.4
+const MAX_TIP_OFFSET := 0.50
+const CUSHION_HEIGHT_RATIO := 0.18
+const EFFECTIVE_RAIL_E := 0.82
+const EFFECTIVE_JAW_E := 0.65
 # Spin response is independent of the established linear shot-power curve.
 const DRAW_GAIN := 2.12
 const FOLLOW_GAIN := 2.05
@@ -90,6 +104,8 @@ var sliding_rail_loss := true
 var continuous_contacts := true
 # Legacy coefficients retained only for the controlled spin regression fixture.
 var enhanced_spin := true
+# Keep the v0.13 profile available for recorded arcade comparisons.
+var physical_contacts := true
 var shot_vertical_tip := 0.0
 var contact_mask := 0
 var pocketed_balls: Array[int] = []
@@ -171,7 +187,7 @@ func _clear_shot() -> void:
 
 func moving() -> bool:
 	for ball in balls:
-		if (ball.active and (ball.vel.length_squared()>0.0 or ball.roll.length_squared()>0.0)) or ball.drop>0.0:
+		if (ball.active and (ball.vel.length_squared()>0.0 or ball.roll.length_squared()>0.0 or (physical_contacts and absf(ball.side)>0.01))) or ball.drop>0.0:
 			return true
 	return false
 
@@ -184,6 +200,13 @@ func strike(direction: Vector2, power: float, spin: Vector2 = Vector2.ZERO) -> b
 	balls[0].vel = direction.normalized()*speed
 	var tip := spin.limit_length(0.87)
 	shot_vertical_tip = tip.y
+	if physical_contacts:
+		# Solid sphere: I=2/5 mR^2 and angular impulse = offset x linear impulse.
+		# Screen's 0.87 marker limit maps to a conservative 0.5R chalked-tip offset.
+		var offset := tip*(MAX_TIP_OFFSET/0.87)
+		balls[0].roll = direction.normalized()*speed*(-offset.y/INERTIA_FACTOR)
+		balls[0].side = offset.x*speed/INERTIA_FACTOR
+		return true
 	var vertical_gain := (DRAW_GAIN if tip.y>0.0 else FOLLOW_GAIN) if enhanced_spin else 2.05
 	balls[0].roll = direction.normalized()*speed*(-tip.y*vertical_gain)
 	balls[0].side = tip.x*speed*(SIDE_GAIN if enhanced_spin else 0.85)
@@ -316,41 +339,46 @@ func _integrate(dt: float) -> void:
 					var axis := Vector3(-motion.y,motion.x,0.0).normalized()
 					ball.orientation = (Basis(axis,motion.length()/ball.radius)*ball.orientation).orthonormalized()
 			continue
-		if ball.vel == Vector2.ZERO and ball.roll == Vector2.ZERO:
+		if ball.vel == Vector2.ZERO and ball.roll == Vector2.ZERO and (not physical_contacts or absf(ball.side)<=0.01):
 			continue
 		var displacement := ball.vel*dt
 		if ball.kind == Kind.WHITE:
 			shot_distance += displacement.length()
 		ball.pos += displacement
-		var slip := ball.vel-ball.roll
-		if slip.length()>1.0:
-			var grip := SLIDE
-			# A deliberate draw/follow shot couples its residual spin into
-			# translation more strongly after the object-ball contact. The
-			# calibrated centre-ball and pre-contact responses stay unchanged.
-			if enhanced_spin and ball.kind==Kind.WHITE and first_contact>=1:
-				grip *= 1.0+VERTICAL_SPIN_GRIP*absf(shot_vertical_tip)/0.87
-			var change := slip.limit_length(grip*dt)
-			change = change.limit_length(slip.length()/3.5)
-			ball.vel -= change
-			ball.roll += change*2.5
+		if physical_contacts:
+			_cloth_step(ball,dt)
 		else:
-			var speed := ball.vel.length()
-			# Accelerate the final low-speed settling phase without disturbing
-			# the established medium/high-speed rolling calibration.
-			var tail_drag := SLOW_ROLL_DRAG*(1.0-smoothstep(0.0,SLOW_ROLL_SPEED,speed))
-			ball.vel = ball.vel.move_toward(Vector2.ZERO,(ROLL_DRAG+ROLL_DAMPING*speed+tail_drag)*dt)
-			ball.roll = ball.vel
-		ball.side = move_toward(ball.side,0.0,(SIDE_DECAY if enhanced_spin else 125.0)*dt)
+			var slip := ball.vel-ball.roll
+			if slip.length()>1.0:
+				var grip := SLIDE
+				# A deliberate draw/follow shot couples its residual spin into
+				# translation more strongly after the object-ball contact. The
+				# calibrated centre-ball and pre-contact responses stay unchanged.
+				if enhanced_spin and ball.kind==Kind.WHITE and first_contact>=1:
+					grip *= 1.0+VERTICAL_SPIN_GRIP*absf(shot_vertical_tip)/0.87
+				var change := slip.limit_length(grip*dt)
+				change = change.limit_length(slip.length()/3.5)
+				ball.vel -= change
+				ball.roll += change*2.5
+			else:
+				var speed := ball.vel.length()
+				# Accelerate the final low-speed settling phase without disturbing
+				# the established medium/high-speed rolling calibration.
+				var tail_drag := SLOW_ROLL_DRAG*(1.0-smoothstep(0.0,SLOW_ROLL_SPEED,speed))
+				ball.vel = ball.vel.move_toward(Vector2.ZERO,(ROLL_DRAG+ROLL_DAMPING*speed+tail_drag)*dt)
+				ball.roll = ball.vel
+			ball.side = move_toward(ball.side,0.0,(SIDE_DECAY if enhanced_spin else 125.0)*dt)
 		var angular := Vector3(-ball.roll.y,ball.roll.x,ball.side)/ball.radius
 		if angular.length_squared()>0.001:
 			ball.orientation = (Basis(angular.normalized(),angular.length()*dt)*ball.orientation).orthonormalized()
 		if ball.vel.length_squared()<STOP_SPEED*STOP_SPEED and ball.roll.length_squared()<STOP_SPEED*STOP_SPEED:
 			ball.vel = Vector2.ZERO
 			ball.roll = Vector2.ZERO
-			ball.side = 0.0
+			if not physical_contacts:
+				ball.side = 0.0
 		# A ball crossing an open throat is committed before the back jaw can reflect it.
-		_capture_throat(ball)
+		if not physical_contacts:
+			_capture_throat(ball)
 	contact_mask = 0
 	for iteration in range(4):
 		for i in range(balls.size()):
@@ -362,7 +390,86 @@ func _integrate(dt: float) -> void:
 		for ball in balls:
 			if ball.active:
 				_cushions(ball)
-				_capture(ball)
+				if physical_contacts:
+					_capture_throat(ball)
+				if ball.active:
+					_capture(ball)
+
+# Scaled angular state: roll=R*(omega_y,-omega_x), side=R*omega_z.
+# This is a constrained planar centre with full three-axis angular velocity.
+static func _omega(ball: Ball) -> Vector3:
+	return Vector3(-ball.roll.y,ball.roll.x,ball.side)/ball.radius
+
+static func _set_omega(ball: Ball,w: Vector3) -> void:
+	ball.roll = Vector2(w.y,-w.x)*ball.radius
+	ball.side = w.z*ball.radius
+
+static func _energy(ball: Ball) -> float:
+	return 0.5*ball.mass*(ball.vel.length_squared()+INERTIA_FACTOR*(ball.roll.length_squared()+ball.side*ball.side))
+
+static func _cloth_step(ball: Ball,dt: float) -> void:
+	# Coulomb sliding friction acts against velocity of the bottom contact,
+	# not the heading of the centre. Integrate exactly to the rolling transition.
+	var slip := ball.vel-ball.roll
+	var a := CLOTH_SLIDE_MU*GRAVITY
+	var skid_time := minf(dt,slip.length()/((1.0+1.0/INERTIA_FACTOR)*a))
+	if skid_time>0.0:
+		var dv := slip.normalized()*a*skid_time
+		ball.vel -= dv
+		ball.roll += dv/INERTIA_FACTOR
+	var remaining := dt-skid_time
+	if remaining>0.0:
+		ball.vel = ball.vel.move_toward(Vector2.ZERO,CLOTH_ROLL_MU*GRAVITY*remaining)
+		ball.roll = ball.vel
+	ball.side = move_toward(ball.side,0.0,ball.radius*SPIN_DECEL*dt)
+
+static func _apply_impulse(ball: Ball,arm: Vector3,j: Vector3) -> void:
+	ball.vel += Vector2(j.x,j.y)/ball.mass
+	_set_omega(ball,_omega(ball)+arm.cross(j)/(INERTIA_FACTOR*ball.mass*ball.radius*ball.radius))
+
+static func _ball_friction(a: Ball,b: Ball,n: Vector2,normal_impulse: float) -> void:
+	# Relative velocity at the actual surface contact, including spin on
+	# both balls. Coulomb cap and effective mass prevent slip reversal.
+	var axis := Vector3(n.x,n.y,0.0)
+	var ra := axis*a.radius
+	var rb := -axis*b.radius
+	var slip := Vector3(b.vel.x-a.vel.x,b.vel.y-a.vel.y,0.0)+_omega(b).cross(rb)-_omega(a).cross(ra)
+	slip -= axis*slip.dot(axis)
+	var tangent := Vector3(-n.y,n.x,0.0)
+	var inv_mass := 1.0/a.mass+1.0/b.mass
+	var horizontal := -slip.dot(tangent)/(inv_mass*(1.0+1.0/INERTIA_FACTOR))
+	# The slate constrains vertical centre movement; vertical friction still
+	# exerts torque on both balls, rather than creating an artificial jump.
+	var vertical := -slip.z/(inv_mass/INERTIA_FACTOR)
+	var friction := (tangent*horizontal+Vector3(0.0,0.0,vertical)).limit_length(BALL_MU*normal_impulse)
+	_apply_impulse(a,ra,-friction)
+	_apply_impulse(b,rb,friction)
+
+static func _rail_impulse(ball: Ball,n: Vector2,jaw: bool) -> void:
+	# Reduced planar-centre approximation to raised-nose cushion impact.
+	# Not the full Mathavan compression/restitution integrator.
+	var h := CUSHION_HEIGHT_RATIO
+	var c := sqrt(1.0-h*h)
+	var normal := Vector3(n.x,n.y,0.0)
+	var tangent := Vector3(-n.y,n.x,0.0)
+	var up := Vector3(0.0,0.0,1.0)
+	var arm := ball.radius*(-c*normal+h*up)
+	var slope := h*normal+c*up
+	var incoming := -ball.vel.dot(n)
+	var e := EFFECTIVE_JAW_E if jaw else EFFECTIVE_RAIL_E
+	# Effective restitution at very low and very high impact speeds is
+	# provisional; rigid-cushion data are limited above 2.5 m/s.
+	e -= 0.10*(1.0-smoothstep(0.0,0.12*PX_PER_METRE,incoming))
+	e -= 0.08*smoothstep(2.5*PX_PER_METRE,5.0*PX_PER_METRE,incoming)
+	var normal_j := ball.mass*(1.0+e)*incoming
+	_apply_impulse(ball,arm,normal_j*(normal-h/c*up))
+	var slip := Vector3(ball.vel.x,ball.vel.y,0.0)+_omega(ball).cross(arm)
+	var jt := -ball.mass*slip.dot(tangent)/(1.0+1.0/INERTIA_FACTOR)
+	var js := -ball.mass*slip.dot(slope)/(h*h+1.0/INERTIA_FACTOR)
+	var friction := Vector2(jt,js).limit_length(CUSHION_MU*normal_j/c)
+	# Do not let friction re-enter the cushion after restitution.
+	friction.y = maxf(friction.y,-ball.mass*ball.vel.dot(n)/h)
+	_apply_impulse(ball,arm,tangent*friction.x+slope*friction.y)
 
 func _capture_throat(ball: Ball) -> void:
 	if not ball.active or ball.vel.is_zero_approx():
@@ -475,6 +582,8 @@ func _collide(i: int,j: int,dt: float,first_iteration: bool) -> void:
 		b.pos = b.previous_pos.lerp(b.pos,time_fraction)+normal*0.0005
 	a.vel -= normal*impulse*ia
 	b.vel += normal*impulse*ib
+	if physical_contacts:
+		_ball_friction(a,b,normal,impulse)
 	if time_fraction>=0.0:
 		var remaining := dt*(1.0-time_fraction)
 		a.pos += a.vel*remaining
@@ -506,6 +615,12 @@ func _cushions(ball: Ball) -> void:
 		if speed < 0:
 			if ball.kind == Kind.WHITE:
 				white_rail_hits += 1
+			if physical_contacts:
+				var jaw := absf(rail[0].x-rail[1].x)>0.01 and absf(rail[0].y-rail[1].y)>0.01
+				_rail_impulse(ball,n,jaw)
+				if first_contact != -1:
+					cushion_after_contact = true
+				continue
 			var rolling := (ball.vel-ball.roll).length_squared()<=9.0
 			var restitution := ROLL_RESTITUTION if rolling else RAIL_RESTITUTION
 			# Empirical oblique cushion loss from the recorded rebound sequence.
