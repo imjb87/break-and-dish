@@ -83,11 +83,7 @@ const CORNER_THROAT_HALF_WIDTH := 34.0/sqrt(2.0)
 const CORNER_THROAT_JAW_DEPTH := 26.0/sqrt(2.0)
 const CORNER_RECESS_RADIUS := sqrt(30.0*30.0+4.0*4.0)
 const CORNER_THROAT_RECESS := 3.0
-# Middle slate cut is a circular front arc through the two existing jaw tips.
-# Its centre lies three pixels inward from the well, which stays unchanged.
-const MIDDLE_RECESS_OFFSET := 3.0
-const MIDDLE_RECESS_RADIUS := sqrt(22.0*22.0+MIDDLE_RECESS_OFFSET*MIDDLE_RECESS_OFFSET)
-const MIDDLE_RECESS_INNER := MIDDLE_OPENING-MIDDLE_RECESS_OFFSET
+# Middle pocket has no external slate recess; the circular opening is the edge.
 const MIDDLE_OPENING := 22.0
 
 enum Kind { WHITE, RED, YELLOW, BLACK }
@@ -764,12 +760,7 @@ static func corner_throat_recess(p: Vector2,pocket: Vector2) -> float:
 static func slate_recess_depth(p: Vector2,pocket: Vector2) -> float:
 	if absf(pocket.x-CENTRE.x)>=1.0:
 		return corner_throat_recess(p,pocket)
-	var inward := _pocket_inward(pocket)
-	var offset := p-pocket
-	if offset.dot(inward)<0.0:
-		return 0.0
-	var distance := (offset-inward*MIDDLE_RECESS_OFFSET).length()
-	return CORNER_THROAT_RECESS*(1.0-smoothstep(MIDDLE_RECESS_INNER,MIDDLE_RECESS_RADIUS,distance))
+	return 0.0
 
 static func pocket_support_depth(p: Vector2,pocket: Vector2,radius: float) -> float:
 	var gap := clampf(pocket_opening(pocket)-p.distance_to(pocket),0.0,radius)
