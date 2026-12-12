@@ -45,10 +45,10 @@ func _initialize() -> void:
 			var old := vertical_spin(false,tip,separation)
 			var improved := vertical_spin(true,tip,separation)
 			print("SPIN COMPARISON vertical tip=",tip," separation=",separation," old=",old," new=",improved)
-			# User feedback rejects v0.9's excessive response. Require a modest
-			# improvement over v0.8, not the previous aggressive minimum.
+			# Cap deliberate vertical spin at a restrained improvement over v0.8.
+			# v0.11 added about 4.37 px at this 0.4 s measurement.
 			var extra := absf(improved)-absf(old)
-			if old*tip>=0.0 or improved*tip>=0.0 or extra<1.0 or extra>10.0:
+			if old*tip>=0.0 or improved*tip>=0.0 or extra<0.1 or extra>2.5:
 				failures += 1
 	for tip in [-0.8,0.8]:
 		var old := side_spin(false,tip)
