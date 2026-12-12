@@ -214,6 +214,29 @@ func _initialize() -> void:
 			if not sim.moving():
 				break
 		check(entered and returned and sim.pocketed_numbers.is_empty() and sim.return_numbers.is_empty(),"hard middle entry rebounds to slate without scoring %d" % index)
+	# A hard corner entry must make repeated physical impacts without
+	# crossing the radius-inset back wall or increasing horizontal energy.
+	for index in [0,2,3,5]:
+		sim.empty_table()
+		var rattling = sim.balls[1]
+		var centre: Vector2 = sim.pockets[index]
+		var inward: Vector2 = Physics._pocket_inward(centre)
+		var tangent := Vector2(-inward.y,inward.x)
+		rattling.active = true
+		rattling.pos = centre+inward*4.0+tangent*3.0
+		rattling.vel = -inward*2100.0+tangent*420.0
+		rattling.roll = rattling.vel
+		sim._pot(rattling,centre)
+		var contained := true
+		for tick in range(720):
+			if rattling.drop<=0.0 or rattling.drop_stage==2:
+				break
+			sim._pocket_step(rattling,Physics.STEP)
+			if rattling.drop_stage!=2:
+				contained = contained and rattling.pos.distance_to(centre)<=Physics.pocket_centre_limit(rattling)+0.01
+		print("SCIENCE RATTLE corner ",index," wall impacts ",rattling.drop_wall_hits)
+		check(contained,"whole ball remains within pocket back edge %d" % index)
+		check(rattling.drop_wall_hits>=2,"hard corner entry physically rattles more than once %d" % index)
 	# Validate complete physical-profile shots (including high speed break).
 	sim.rack()
 	check(sim.strike(Vector2.RIGHT,1.0),"physical profile accepts break")
