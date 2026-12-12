@@ -3,6 +3,7 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 uniform sampler2D artwork : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 uniform sampler2D pickup_art : source_color, filter_linear, repeat_disable;
+uniform int recess_pass=0;
 uniform bool break_wash=false;
 uniform bool pickup=false;
 uniform vec2 pickup_position=vec2(0.0);
@@ -20,6 +21,16 @@ void fragment(){
 	float middles=length(vec2(abs(p.x-640.0),min(abs(p.y-110.0),abs(p.y-634.0))));
 	if(corners<24.0 || middles<22.0) discard;
 	float pigment=smoothstep(0.10,0.22,min(c.g,c.b)-c.r);
+	// The artwork itself is the cloth mask. Neutral rubber/casting pixels
+	// never participate, even when the circular arc crosses their footprint.
+	vec2 corner_local=vec2(p.x<640.0?p.x-145.0:1135.0-p.x,p.y<372.0?p.y-117.0:627.0-p.y);
+	bool lip=corner_local.x>=0.0 && corner_local.y>=0.0 && corners<30.265492 && pigment>0.5;
+	if(recess_pass==1 && lip) discard;
+	if(recess_pass==2 && !lip) discard;
+	if(recess_pass==2){
+		float ramp=1.0-smoothstep(24.0,30.265492,corners);
+		c.rgb*=1.0-0.40*ramp;
+	}
 	float inside=step(141.0,p.x)*step(p.x,1139.0)*step(110.0,p.y)*step(p.y,634.0);
 	float fine=texture(grain,p/128.0).r-0.5;
 	float fibre=texture(grain,(p+vec2(37.0,19.0))/vec2(220.0,46.0)).r-0.5;
