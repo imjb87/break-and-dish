@@ -608,7 +608,11 @@ func _sync_spheres() -> void:
 			material.set_shader_parameter("pocket_clip",Vector3(clip_offset.x,clip_offset.y,opening_radius/(apparent_radius+0.5)))
 			var inward := Physics._pocket_inward(ball.drop_target)
 			var mouth_width: float = Physics.SIDE_GATE+ball.radius if absf(ball.drop_target.x-Physics.CENTRE.x)<1.0 else opening_radius*0.68
-			var above_mouth: bool = ball.drop_stage==0 and (ball.drop_wall_hits==0 or ball.drop_depth<=0.0) and depth<ball.radius*2.0
+			# Only the above-slate portion of a ball still crossing the throat
+			# may extend beyond the circular aperture. Once the ball fits
+			# within the well, it must never reappear over the cloth.
+			var crossing_throat: bool = ball.pos.distance_to(ball.drop_target)>Physics.pocket_centre_limit(ball)
+			var above_mouth: bool = ball.drop_stage==0 and crossing_throat and (ball.drop_wall_hits==0 or ball.drop_depth<=0.0) and depth<ball.radius
 			material.set_shader_parameter("pocket_slate_plane",depth/ball.radius-1.0)
 			material.set_shader_parameter("pocket_mouth",inward)
 			material.set_shader_parameter("pocket_mouth_width",mouth_width/(apparent_radius+0.5))
