@@ -40,14 +40,14 @@ const SIDE_CUSHION_RETENTION := 0.66
 const MAX_STEPS := 12
 const DROP_DEPTH := RADIUS*4.0 # provisional pocket liner depth below the bed
 const DROP_TIME := sqrt(2.0*DROP_DEPTH/GRAVITY)
-const POCKET_WALL_E := 0.30
-const POCKET_WALL_TANGENT := 0.75
+const POCKET_WALL_E := 0.56
+const POCKET_WALL_TANGENT := 0.90
 const POCKET_FLOOR_DEPTH := RADIUS*1.7
 const POCKET_FLOOR_E := 0.20
 const POCKET_SLOPE := 0.085
 const POCKET_FLOOR_DAMPING := 3.0
-const POCKET_FLOOR_WALL_E := 0.12
-const POCKET_FLOOR_WALL_TANGENT := 0.94
+const POCKET_FLOOR_WALL_E := 0.38
+const POCKET_FLOOR_WALL_TANGENT := 0.96
 const MIDDLE_BACK_E := 0.55
 const MIDDLE_BACK_SLOPE := 0.17
 const STOP_SPEED := 5.0
@@ -97,6 +97,7 @@ class Ball extends RefCounted:
 	var drop_omega := Vector3.ZERO
 	var drop_stage := 0 # 0 = entry, 1 = liner floor, 2 = chute
 	var drop_committed := false
+	var drop_wall_hits := 0
 
 	func _init(p: Vector2, k: int, r: float, n: int=0) -> void:
 		pos = p
@@ -553,6 +554,10 @@ func _capture(ball: Ball) -> void:
 static func pocket_opening(pocket: Vector2) -> float:
 	return 25.0 if absf(pocket.x-CENTRE.x)<1.0 else 31.4
 
+static func pocket_centre_limit(ball: Ball) -> float:
+	# The full sphere must fit inside the drawn pocket boundary, not 65% of it.
+	return pocket_opening(ball.drop_target)-ball.radius-0.5
+
 static func _pocket_inward(pocket: Vector2) -> Vector2:
 	if absf(pocket.x-CENTRE.x)<1.0:
 		return Vector2.DOWN if pocket.y<CENTRE.y else Vector2.UP
@@ -562,7 +567,7 @@ func _pocket_step(ball: Ball,dt: float) -> void:
 	var pocket := ball.drop_target
 	var inward := _pocket_inward(pocket)
 	var middle := absf(pocket.x-CENTRE.x)<1.0
-	var limit := pocket_opening(pocket)-ball.radius*0.65
+	var limit := pocket_centre_limit(ball)
 	var chute := pocket+inward*limit*0.80
 	if ball.drop_stage==2:
 		ball.drop_depth += ball.drop_vz*dt+0.5*GRAVITY*dt*dt
@@ -591,29 +596,56 @@ func _pocket_step(ball: Ball,dt: float) -> void:
 	else:
 		ball.drop_depth += ball.drop_vz*dt+0.5*GRAVITY*dt*dt
 		ball.drop_vz += GRAVITY*dt
-	ball.pos += ball.drop_velocity*dt
-	var offset := ball.pos-pocket
-	# Only the shallow middle opening is open towards the slate. A
-	# sloping back facing can redirect horizontal impact energy upwards.
-	var mouth_open := middle and not ball.drop_committed and ball.drop_stage==0 and ball.drop_depth<=0.0 and offset.dot(inward)>0.0 and ball.drop_velocity.dot(inward)>0.0 and absf(offset.x)<=SIDE_GATE
-	if mouth_open:
-		var bed_y := TOP+ball.radius+0.01 if inward.y>0.0 else BOTTOM-ball.radius-0.01
-		if (ball.pos.y-bed_y)*inward.y>=0.0:
-			ball.active = true
-			ball.drop = 0.0
-			ball.drop_depth = 0.0
-			ball.vel = ball.drop_velocity
-			_set_omega(ball,ball.drop_omega)
-			return
-	elif offset.length()>limit and ball.drop_velocity.dot(offset)>0.0:
-		var normal := offset.normalized()
-		ball.pos = pocket+normal*limit
+	# Resolve the wall at the actual intersection of the swept ball centre
+	# with the radius-inset liner. Spend the remaining time on the rebound.
+	# This prevents fast balls appearing beyond the back and permits rattles.
+	var remaining := dt
+	for impact in range(8):
+		if remaining<=0.000001:
+			break
+		var offset := ball.pos-pocket
+		var delta := ball.drop_velocity*remaining
+		var next := offset+delta
+		var mouth_open := middle and not ball.drop_committed and ball.drop_stage==0 and ball.drop_depth<=0.0 and next.dot(inward)>0.0 and ball.drop_velocity.dot(inward)>0.0 and absf(next.x)<=SIDE_GATE
+		if mouth_open:
+			ball.pos += delta
+			var bed_y := TOP+ball.radius+0.01 if inward.y>0.0 else BOTTOM-ball.radius-0.01
+			if (ball.pos.y-bed_y)*inward.y>=0.0:
+				ball.active = true
+				ball.drop = 0.0
+				ball.drop_depth = 0.0
+				ball.vel = ball.drop_velocity
+				_set_omega(ball,ball.drop_omega)
+				return
+			break
+		var fraction := 2.0
+		var qa := delta.length_squared()
+		if qa>0.00000001 and next.length()>limit:
+			var qb := offset.dot(delta)
+			var qc := offset.length_squared()-limit*limit
+			var disc := qb*qb-qa*qc
+			if qc>0.0 and qb>=0.0:
+				fraction = 0.0
+			elif disc>=0.0:
+				var exit_t := (-qb+sqrt(disc))/qa
+				if exit_t>=0.0 and exit_t<=1.0:
+					fraction = exit_t
+			elif next.dot(delta)>0.0:
+				fraction = 1.0
+		if fraction>1.0:
+			ball.pos += delta
+			break
+		var normal := (offset+delta*fraction).normalized()
+		ball.pos = pocket+normal*(limit-0.001)
+		remaining *= 1.0-fraction
+		var outward := ball.drop_velocity.dot(normal)
+		if outward<=0.0:
+			break
+		ball.drop_wall_hits += 1
 		var back := middle and ball.drop_stage==0 and normal.dot(inward)<-0.5
 		if back:
-			# Outward/upward-facing liner: normal impulse redirects part
-			# of the incoming energy against gravity, without adding energy.
-			var slope := MIDDLE_BACK_SLOPE
-			var n := Vector3(normal.x,normal.y,slope).normalized()
+			# Sloped back facing redirects some horizontal energy upward.
+			var n := Vector3(normal.x,normal.y,MIDDLE_BACK_SLOPE).normalized()
 			var v := Vector3(ball.drop_velocity.x,ball.drop_velocity.y,ball.drop_vz)
 			var approach := v.dot(n)
 			if approach>0.0:
@@ -621,11 +653,10 @@ func _pocket_step(ball: Ball,dt: float) -> void:
 			ball.drop_velocity = Vector2(v.x,v.y)
 			ball.drop_vz = v.z
 		else:
-			var outward := ball.drop_velocity.dot(normal)
 			var tangent_retention := POCKET_FLOOR_WALL_TANGENT if ball.drop_stage==1 else POCKET_WALL_TANGENT
 			var restitution := POCKET_FLOOR_WALL_E if ball.drop_stage==1 else POCKET_WALL_E
 			ball.drop_velocity = (ball.drop_velocity-normal*outward)*tangent_retention-normal*outward*restitution
-		ball.drop_omega *= 0.8
+		ball.drop_omega *= 0.9
 	if ball.drop_depth>=POCKET_FLOOR_DEPTH:
 		if not grounded:
 			ball.drop_depth = POCKET_FLOOR_DEPTH
@@ -664,6 +695,7 @@ func _pot(ball: Ball,pocket: Vector2) -> void:
 	ball.drop_omega = _omega(ball)
 	ball.drop_stage = 0
 	ball.drop_committed = false
+	ball.drop_wall_hits = 0
 	ball.vel = Vector2.ZERO
 	ball.roll = Vector2.ZERO
 	ball.side = 0.0
