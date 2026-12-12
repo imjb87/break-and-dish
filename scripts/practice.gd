@@ -512,6 +512,7 @@ func _sphere(sprite: Sprite2D,p: Vector2,r: float,kind: int,number: int,rotation
 	material.set_shader_parameter("axis_z",rotation.z)
 	material.set_shader_parameter("pocket_clip",Vector3(0.0,0.0,-1.0))
 	material.set_shader_parameter("pocket_occlusion",0.0)
+	material.set_shader_parameter("chute_clip",Vector3(0.0,0.0,2.0))
 	sprite.show()
 
 func _return_radius(number: int) -> float:
@@ -536,18 +537,20 @@ func _sync_spheres() -> void:
 			# only a modest size change as the ball falls into the liner.
 			var depth: float = maxf(0.0,ball.drop_depth)
 			var apparent_radius: float = ball.radius*720.0/(720.0+depth)
-			var hidden := smoothstep(Physics.POCKET_FLOOR_DEPTH,Physics.DROP_DEPTH,depth) if ball.drop_stage==2 else 0.0
-			_sphere(sprite,ball.pos,apparent_radius,ball.kind,ball.number,ball.orientation,1.0-hidden)
-			# Remain visible on the liner floor, then disappear into the chute.
-			var light := lerpf(1.0,0.42,smoothstep(0.0,Physics.POCKET_FLOOR_DEPTH,depth))
-			if ball.drop_stage==2:
-				light *= lerpf(1.0,0.25,hidden)
-			sprite.modulate = Color(light,light,light,sprite.modulate.a)
+			_sphere(sprite,ball.pos,apparent_radius,ball.kind,ball.number,ball.orientation)
+			# Keep opaque resin visible inside the pocket. The slate lip,
+			# rather than an opacity tween, hides the ball as it rolls under.
+			var light := lerpf(1.0,0.76,smoothstep(0.0,Physics.POCKET_FLOOR_DEPTH,depth))
+			sprite.modulate = Color(light,light,light,1.0)
 			var material := sprite.material as ShaderMaterial
 			var clip_offset: Vector2 = (ball.pos-ball.drop_target)/(apparent_radius+0.5)
 			var opening_radius := Physics.pocket_opening(ball.drop_target)
 			material.set_shader_parameter("pocket_clip",Vector3(clip_offset.x,clip_offset.y,opening_radius/(apparent_radius+0.5)))
 			material.set_shader_parameter("pocket_occlusion",smoothstep(0.0,ball.radius,depth))
+			if ball.drop_stage==2:
+				var inward := Physics._pocket_inward(ball.drop_target)
+				var lip: float = (opening_radius*0.82-(ball.pos-ball.drop_target).dot(inward))/(apparent_radius+0.5)
+				material.set_shader_parameter("chute_clip",Vector3(inward.x,inward.y,lip))
 		else:
 			sprite.hide()
 		index += 1
