@@ -4,6 +4,7 @@ uniform sampler2D numbers : filter_linear, repeat_disable;
 uniform int ball_kind = 0;
 uniform float ball_number = 0.0;
 uniform vec3 pocket_clip = vec3(0.0,0.0,-1.0);
+uniform vec4 corner_throat = vec4(0.0);
 // In ball radii: height of the slate plane relative to the sphere centre.
 uniform float pocket_slate_plane = 2.0;
 // Only an entering or legitimately rebounding ball can project over the mouth.
@@ -95,6 +96,16 @@ void fragment(){
 		// the slate through the inward-facing mouth corridor.
 		float above= smoothstep(pocket_slate_plane-0.015,pocket_slate_plane+0.015,n.z);
 		float mouth=0.0;
+		// Recessed slate is solid; only reveal the part of the sphere above it.
+		if(corner_throat.x>0.0){
+			float axial=dot(p,pocket_mouth);
+			float lateral=abs(dot(p,vec2(-pocket_mouth.y,pocket_mouth.x)));
+			float cap=max(0.0,axial-corner_throat.y)/corner_throat.z;
+			float shape=length(vec2(lateral/corner_throat.x,cap));
+			float recess=corner_throat.w*(1.0-smoothstep(0.78,1.0,shape))*smoothstep(0.0,4.0*corner_throat.x/24.0416,axial);
+			float recessed_surface=step(0.0,axial)*(1.0-smoothstep(0.985,1.0,shape))*smoothstep(pocket_slate_plane-recess-0.015,pocket_slate_plane-recess+0.015,n.z);
+			aperture=max(aperture,recessed_surface);
+		}
 		if(pocket_allow_mouth){
 			float lateral=abs(dot(p,vec2(-pocket_mouth.y,pocket_mouth.x)));
 			mouth=step(0.0,dot(p,pocket_mouth))*(1.0-smoothstep(pocket_mouth_width-0.015,pocket_mouth_width+0.015,lateral))*above;
