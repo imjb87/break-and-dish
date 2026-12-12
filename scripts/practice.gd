@@ -564,7 +564,7 @@ func _draw_cue_shadow() -> void:
 	var finish := a+d*high
 	var projected := finish-start
 	draw_set_transform(start,projected.angle()-PI*0.5,Vector2.ONE)
-	draw_texture_rect(cue_shadow_texture,Rect2(-11.0,0.0,22.0,projected.length()),false)
+	draw_texture_rect_region(cue_shadow_texture,Rect2(-11.0,0.0,22.0,projected.length()),Rect2(0.0,low*256.0,64.0,(high-low)*256.0))
 	draw_set_transform(Vector2.ZERO)
 
 func _make_cue_shadow() -> void:
@@ -574,8 +574,8 @@ func _make_cue_shadow() -> void:
 		var end_fade := smoothstep(0.0,0.025,t)*(1.0-smoothstep(0.975,1.0,t))
 		for x in range(64):
 			var u := float(x)/63.0*2.0-1.0
-			var sigma := lerpf(0.21,0.36,t)
-			var a := exp(-0.5*pow(u/sigma,2.0))*0.28*end_fade*(1.0-smoothstep(0.8,1.0,absf(u)))
+			var sigma := lerpf(0.19,0.36,t)
+			var a := exp(-0.5*pow(u/sigma,2.0))*lerpf(0.31,0.23,t)*end_fade*(1.0-smoothstep(0.8,1.0,absf(u)))
 			image.set_pixel(x,y,Color(0.025,0.06,0.075,a))
 	cue_shadow_texture = ImageTexture.create_from_image(image)
 
@@ -714,10 +714,10 @@ func _sync_spheres() -> void:
 func _ball_shadow(p: Vector2,r: float,opacity: float) -> void:
 	# Broad penumbra follows the common upper-left light; the tight,
 	# centred contact patch anchors the sphere to the cloth.
-	var broad := Vector2(r*2.65,r*2.42)
-	var contact := Vector2(r*1.45,r*1.25)
-	draw_texture_rect(BALL_SHADOW,Rect2(p+Vector2(r*0.26,r*0.34)-broad*0.5,broad),false,Color(1,1,1,opacity*0.72))
-	draw_texture_rect(BALL_SHADOW,Rect2(p+Vector2(r*0.05,r*0.12)-contact*0.5,contact),false,Color(1,1,1,opacity))
+	var broad := Vector2(r*2.76,r*2.62)
+	var contact := Vector2(r*1.94,r*1.76)
+	draw_texture_rect(BALL_SHADOW,Rect2(p+Vector2(r*0.30,r*0.40)-broad*0.5,broad),false,Color(1,1,1,opacity*0.70))
+	draw_texture_rect(BALL_SHADOW,Rect2(p+Vector2(r*0.13,r*0.29)-contact*0.5,contact),false,Color(1,1,1,opacity*0.88))
 
 func _draw_background() -> void:
 	background_layer.draw_texture_rect(BACKGROUND_TEXTURE,Rect2(-position,screen_size),false)
