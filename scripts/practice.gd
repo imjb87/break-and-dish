@@ -25,7 +25,6 @@ const PALETTE_START := 154.0
 const PALETTE_STEP := 58.0
 const PALETTE_Y := 48.0
 const BACKGROUND_TEXTURE = preload("res://assets/arena.svg")
-const CUE_TEXTURE = preload("res://assets/cue.svg")
 const HANDLE_TEXTURE = preload("res://assets/power_handle.svg")
 const SPIN_TEXTURE = preload("res://assets/spin_ball.svg")
 const POWER_CUE = preload("res://assets/power_cue.svg")
@@ -646,8 +645,11 @@ func _aim() -> void:
 	var origin: Vector2 = sim.balls[0].pos
 	var dir := Vector2.from_angle(angle)
 	var tip := origin-dir*(Physics.WHITE_RADIUS+(6.0 if stroke_left<=0.0 else 0.0)+power*240.0)
-	cue_layer.draw_set_transform(tip,angle,Vector2.ONE)
-	cue_layer.draw_texture_rect(CUE_TEXTURE,Rect2(-CUE_LENGTH,-10,CUE_LENGTH,20),false)
+	# Share the power-bar artwork. Its tip is at the top; rotate the
+	# vertical texture so the shaft extends backwards from the cue tip.
+	var cue_width := CUE_LENGTH * float(POWER_CUE.get_width()) / float(POWER_CUE.get_height())
+	cue_layer.draw_set_transform(tip,angle+PI*0.5,Vector2.ONE)
+	cue_layer.draw_texture_rect(POWER_CUE,Rect2(-cue_width*0.5,0.0,cue_width,CUE_LENGTH),false)
 	cue_layer.draw_set_transform(Vector2.ZERO)
 
 func _draw_guide() -> void:
