@@ -90,6 +90,7 @@ var guide_layer: Node2D
 var cue_layer: Node2D
 var hand_layer: Node2D
 const HAND_TEXTURE = preload("res://assets/ball_in_hand.svg")
+const PICKUP_TEXTURE = preload("res://assets/white_pickup.svg")
 var editor_mode := true
 var palette_yellow := false
 var selected_number := -1
@@ -158,7 +159,7 @@ func _layout() -> void:
 	dirty = true
 
 func _process(delta: float) -> void:
-	var target_slide := 1.0 if sim.moving() or not sim.balls[0].active else 0.0
+	var target_slide := 1.0 if sim.moving() or not sim.balls[0].active or _white_pickup_visible() else 0.0
 	var next_slide := move_toward(controls_slide,target_slide,delta*5.5)
 	if next_slide != controls_slide:
 		controls_slide = next_slide
@@ -474,6 +475,7 @@ func _draw() -> void:
 	if not editor_mode:
 		draw_texture_rect_region(UI_TEXTURE,Rect2(-80,0,1440,54),Rect2(0,0,UI_TEXTURE.get_width(),UI_TEXTURE.get_height()*76.0/720.0))
 	_draw_break_zone()
+	_draw_pickup()
 	_draw_return()
 	_draw_cue_shadow()
 	for ball in sim.balls:
@@ -498,8 +500,11 @@ func _placement_available() -> bool:
 func _hand_visible() -> bool:
 	return _placement_available() and pointer==-2
 
+func _white_pickup_visible() -> bool:
+	return _placement_available() and pointer!=-2 and gesture=="white_drag"
+
 func _break_zone_visible() -> bool:
-	return break_placement and _placement_available()
+	return break_placement and _white_pickup_visible()
 
 func _break_zone() -> Rect2:
 	# The centre of the white is constrained to these limits by _drag.
@@ -509,19 +514,25 @@ func _break_zone() -> Rect2:
 func _draw_break_zone() -> void:
 	if not _break_zone_visible():
 		return
-	var zone := _break_zone()
-	# A light translucent wash preserves the cloth fibres and ball shadows.
-	draw_rect(zone,Color(0.78,0.96,1.0,0.095))
-	draw_rect(zone,Color(0.8,0.97,1.0,0.28),false,1.0)
-	draw_line(Vector2(zone.end.x,zone.position.y),zone.end,Color(0.85,0.98,1.0,0.72),1.6,true)
+	# The wash describes the legal baulk surface, not the inset centre
+	# clamp. Keep the normal painted baulk line and no added border.
+	var surface := Rect2(Physics.LEFT,Physics.TOP,Physics.BAULK-Physics.LEFT,Physics.BOTTOM-Physics.TOP)
+	_panel(surface,Color(0.90,0.97,1.0,0.24),8)
 
-func _draw_hand() -> void:
-	if not _hand_visible():
+func _draw_pickup() -> void:
+	if not _white_pickup_visible():
 		return
 	var p: Vector2 = sim.balls[0].pos
-	# Fingertip points at the white centre; palm stays within the
-	# existing drag hit radius. Fixed screen orientation like a cursor.
-	hand_layer.draw_texture_rect(HAND_TEXTURE,Rect2(p+Vector2(-4,-5),Vector2(30,30)),false)
+	var radius := Physics.WHITE_RADIUS*5.5
+	draw_texture_rect(PICKUP_TEXTURE,Rect2(p-Vector2.ONE*radius,Vector2.ONE*radius*2.0),false)
+
+func _draw_hand() -> void:
+	var p: Vector2 = sim.balls[0].pos
+	if _white_pickup_visible():
+		# A small reference marker remains on the real, unscaled white.
+		hand_layer.draw_circle(p,2.3,Color(0.79,0.18,0.20,0.84),true,-1,true)
+	elif _hand_visible():
+		hand_layer.draw_texture_rect(HAND_TEXTURE,Rect2(p+Vector2(-8,-14),Vector2(43,40)),false)
 
 # Project the elevated cue onto the bed, clipped to the playing rectangle.
 # Soft layered penumbra; no shadow over the UI or through a pocket.
@@ -647,6 +658,8 @@ func _sync_spheres() -> void:
 			var scale_px := apparent_radius+0.5
 			if absf(ball.drop_target.x-Physics.CENTRE.x)>=1.0:
 				material.set_shader_parameter("corner_throat",Vector4(Physics.CORNER_RECESS_RADIUS/scale_px,Physics.CORNER_OPENING/scale_px,0.0,Physics.CORNER_THROAT_RECESS/ball.radius))
+			else:
+				material.set_shader_parameter("corner_throat",Vector4(Physics.MIDDLE_RECESS_RADIUS/scale_px,Physics.MIDDLE_RECESS_INNER/scale_px,Physics.MIDDLE_RECESS_OFFSET/scale_px,Physics.CORNER_THROAT_RECESS/ball.radius))
 			var mouth_width: float = Physics.SIDE_GATE+ball.radius if absf(ball.drop_target.x-Physics.CENTRE.x)<1.0 else Physics.CORNER_THROAT_HALF_WIDTH
 			# Only the above-slate portion of a ball still crossing the throat
 			# may extend beyond the circular aperture. Once the ball fits
