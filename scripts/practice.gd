@@ -34,6 +34,9 @@ const BALL_SHADOW = preload("res://assets/ball_shadow.svg")
 const POWER_TRAVEL := 328.0
 const POWER_TOP := 194.0
 const POWER_BOTTOM := 563.0
+# The full cue artwork has a splice beginning at y=229 of its 390-unit viewBox.
+# The power bar displays the pale shaft only, cropped before that splice.
+const POWER_SHAFT_FRACTION := 228.0/390.0
 const STROKE_TIME := 0.075
 const TEXT := Color("#edf3f6")
 const MUTED := Color("#9bafb9")
@@ -395,6 +398,10 @@ func _end(id: int,p: Vector2,cancelled: bool) -> void:
 		power = 0.0
 	gesture = ""
 
+func _power_cue_source(visible_height: float) -> Rect2:
+	var fraction := clampf(visible_height/(POWER_BOTTOM-POWER_TOP),0.0,1.0)
+	return Rect2(0.0,0.0,float(POWER_CUE.get_width()),float(POWER_CUE.get_height())*POWER_SHAFT_FRACTION*fraction)
+
 func _cue_hit(p: Vector2) -> bool:
 	var dir := Vector2.from_angle(angle)
 	var tip: Vector2 = sim.balls[0].pos-dir*(Physics.WHITE_RADIUS+6.0)
@@ -715,7 +722,7 @@ func _hud() -> void:
 	var cue_rect := Rect2(51+POWER_SHIFT+left_shift,cue_y,17,track_height)
 	var visible_height := minf(track_height,maxf(0.0,POWER_BOTTOM-cue_y))
 	if visible_height>0.0:
-		draw_texture_rect_region(POWER_CUE,Rect2(cue_rect.position,Vector2(cue_rect.size.x,visible_height)),Rect2(0,0,POWER_CUE.get_width(),POWER_CUE.get_height()*visible_height/track_height))
+		draw_texture_rect_region(POWER_CUE,Rect2(cue_rect.position,Vector2(cue_rect.size.x,visible_height)),_power_cue_source(visible_height))
 
 	if show_diagnostics:
 		_center_label(Vector2(60+POWER_SHIFT+left_shift,604),"%d%%" % roundi(power*100.0),15,Color("#dfd5bd"))
