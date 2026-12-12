@@ -465,6 +465,8 @@ func _integrate(dt: float) -> void:
 					_collide(i,j,dt,iteration==0)
 		for ball in balls:
 			if ball.active:
+				if physical_contacts and iteration==0:
+					_sweep_jaws(ball,dt)
 				_cushions(ball)
 				if physical_contacts:
 					_capture_throat(ball)
@@ -559,6 +561,95 @@ static func _rail_impulse(ball: Ball,n: Vector2,jaw: bool) -> void:
 	friction.y = maxf(friction.y,-ball.mass*ball.vel.dot(n)/h)
 	_apply_impulse(ball,arm,tangent*friction.x+slope*friction.y)
 
+# First approaching contact with a rounded jaw segment, including its tips.
+# Return normal.xy and travel distance.z; negative distance means clear.
+func _jaw_hit(origin: Vector2,dir: Vector2,distance: float,radius: float) -> Vector3:
+	var best := distance+0.001
+	var normal := Vector2.ZERO
+	for rail in rails:
+		var edge := rail[1]-rail[0]
+		if absf(edge.x)<0.01 or absf(edge.y)<0.01:
+			continue
+		var nearest := Geometry2D.get_closest_point_to_segment(origin,rail[0],rail[1])
+		var offset := origin-nearest
+		if offset.length()>distance+radius:
+			continue
+		if offset.length_squared()<=radius*radius and offset.length_squared()>0.000001 and dir.dot(offset)<-0.00001:
+			best = 0.0
+			normal = offset.normalized()
+			continue
+		var perpendicular := edge.normalized().orthogonal()
+		for side in [-1.0,1.0]:
+			var n: Vector2 = perpendicular*side
+			if dir.dot(n)>=-0.00001:
+				continue
+			var contact = Geometry2D.segment_intersects_segment(origin,origin+dir*best,rail[0]+n*radius,rail[1]+n*radius)
+			if contact!=null:
+				var travel: float = origin.distance_to(contact)
+				if travel<best:
+					best = travel
+					normal = n
+		for endpoint in rail:
+			var travel := _ray_circle(origin,dir,endpoint,radius)
+			if travel>=0.0 and travel<best:
+				var n := (origin+dir*travel-endpoint).normalized()
+				if dir.dot(n)<-0.00001:
+					best = travel
+					normal = n
+	return Vector3(normal.x,normal.y,best) if best<=distance and normal!=Vector2.ZERO else Vector3(0,0,-1)
+
+func _sweep_jaws(ball: Ball,dt: float) -> void:
+	if ball.pos.y>TOP+55.0 and ball.pos.y<BOTTOM-55.0:
+		return
+	var start := ball.previous_pos
+	var delta := ball.pos-start
+	var distance := delta.length()
+	if distance<0.000001:
+		return
+	var hit := _jaw_hit(start,delta/distance,distance,ball.radius)
+	if hit.z<0.0:
+		return
+	var n := Vector2(hit.x,hit.y)
+	# If a ball-ball contact already changed the velocity, ordinary
+	# overlap resolution handles that case rather than replaying an impact.
+	if ball.vel.dot(n)>=0.0:
+		return
+	ball.pos = start+delta/distance*hit.z+n*0.002
+	_rail_impulse(ball,n,true)
+	if ball.kind==Kind.WHITE:
+		white_rail_hits += 1
+	if first_contact!=-1:
+		cushion_after_contact = true
+	# The rest of this substep travels in the reflected direction. The
+	# cloth update already applied the small substep's rolling resistance.
+	var remaining := dt*(1.0-hit.z/distance)
+	for impact in range(4):
+		var travel := ball.vel.length()*remaining
+		if travel<0.000001:
+			break
+		var dir := ball.vel.normalized()
+		var next := _jaw_hit(ball.pos,dir,travel,ball.radius)
+		if next.z<0.0:
+			ball.pos += dir*travel
+			break
+		n = Vector2(next.x,next.y)
+		ball.pos += dir*next.z+n*0.002
+		remaining *= 1.0-next.z/travel
+		if ball.vel.dot(n)>=0.0:
+			break
+		_rail_impulse(ball,n,true)
+		if ball.kind==Kind.WHITE:
+			white_rail_hits += 1
+
+func _jaw_blocks_capture(ball: Ball,pocket: Vector2) -> bool:
+	# The broad capture gate is only a candidate. Never remove a ball
+	# from the slate while its actual incoming path still meets a jaw.
+	var dir := ball.vel.normalized()
+	var travel := clampf((pocket-ball.pos).dot(dir),0.0,80.0)
+	if travel<=0.00001:
+		return false
+	return _jaw_hit(ball.pos,dir,travel,ball.radius).z>=0.0
+
 func _capture_throat(ball: Ball) -> void:
 	if not ball.active or ball.vel.is_zero_approx():
 		return
@@ -567,6 +658,8 @@ func _capture_throat(ball: Ball) -> void:
 	for i in range(pockets.size()):
 		var pocket := pockets[i]
 		if ball.vel.dot(pocket-ball.pos)<=0.0:
+			continue
+		if physical_contacts and _jaw_blocks_capture(ball,pocket):
 			continue
 		var from_top := i<3
 		var depth := ball.pos.y-TOP if from_top else BOTTOM-ball.pos.y
@@ -594,6 +687,8 @@ func _capture(ball: Ball) -> void:
 		var pocket := pockets[i]
 		var radius := _pocket_radius(i)
 		if ball.pos.distance_squared_to(pocket) <= radius*radius and ball.vel.dot(pocket-ball.pos)>0.0:
+			if physical_contacts and _jaw_blocks_capture(ball,pocket):
+				continue
 			var depth := ball.pos.y-TOP if i<3 else BOTTOM-ball.pos.y
 			if i==1 or i==4:
 				if depth>3.0 or absf(ball.pos.x-640.0)>(SIDE_GATE if physical_contacts else 12.0):
