@@ -136,7 +136,7 @@ func _run() -> void:
 	slow.vel = Vector2(45.0,0.0)
 	slow.roll = slow.vel
 	settle(sim)
-	check(sim.shot_time<3.0 and sim.shot_distance>55.0,"low-speed settle within 3 seconds without abrupt freeze")
+	check(sim.shot_time<1.5 and sim.shot_distance>15.0 and sim.shot_distance<35.0,"low-speed roll settles smoothly within recorded-tail bounds")
 	# A central approach still pots the smaller cue ball through each middle mouth.
 	for top in [true,false]:
 		sim.empty_table()
@@ -211,10 +211,26 @@ func _run() -> void:
 	scene._drag(0,Vector2(700,280))
 	scene._end(0,Vector2(700,280),false)
 	check(scene.sim.balls[0].pos.x<=Physics.BAULK and scene.break_placement,"break drag clamps to baulk line")
-	# Simulate a scratch after the drop completes, then verify repeatable ball-in-hand.
+	# A real scratch travels through the tray before the white is respotted.
 	scene.sim.empty_table()
-	scene.sim.balls[0].active = false
+	var scratched = scene.sim.balls[0]
+	scratched.pos = Vector2(640.0,Physics.TOP+2.0)
+	scratched.previous_pos = scratched.pos
+	scene.sim._pot(scratched,scene.sim.pockets[1])
 	scene._process(0.016)
+	check(scene.sim.return_numbers==[0] and scene.sim.pocketed_numbers.is_empty(),"white queues for return but never enters object-ball scoring history")
+	check(not scene.return_sprites[0].visible and not scratched.active,"white starts beneath pocket before return")
+	var saw_rolling := false
+	var saw_arrived := false
+	for tick in range(360):
+		scene._process(1.0/60.0)
+		if scene.sim.balls[0].active:
+			break
+		if scene.return_sprites[0].visible:
+			saw_rolling = saw_rolling or scene.return_progress[0]>0.0 and scene.return_progress[0]<1.0
+			saw_arrived = saw_arrived or scene.return_progress[0]>=1.0
+	check(saw_rolling and saw_arrived,"white rolls through tray and arrives before respot")
+	check(scene.sim.return_numbers.is_empty() and scene.return_progress.is_empty() and not scene.return_sprites[0].visible,"white disappears from tray on respot")
 	check(scene.ball_in_hand and not scene.break_placement and scene.sim.balls[0].active and scene.sim.balls[0].pos.distance_to(Vector2(Physics.BAULK,Physics.CENTRE.y))<0.01,"scratch restores white to baulk")
 	scene._begin(0,scene.sim.balls[0].pos)
 	scene._drag(0,Vector2(700,260))
