@@ -16,9 +16,9 @@ uniform vec3 axis_x = vec3(1.0,0.0,0.0);
 uniform vec3 axis_y = vec3(0.0,1.0,0.0);
 uniform vec3 axis_z = vec3(0.0,0.0,1.0);
 // Original rendered materials, based on Pro15 photographs under diffuse lighting.
-const vec3 IVORY = vec3(0.98,0.943,0.832);
-const vec3 RED = vec3(0.58,0.026,0.052);
-const vec3 YELLOW = vec3(1.0,0.665,0.005);
+const vec3 IVORY = vec3(0.97,0.94,0.86);
+const vec3 RED = vec3(0.62,0.035,0.052);
+const vec3 YELLOW = vec3(0.98,0.72,0.035);
 const vec3 BLACK = vec3(0.019,0.022,0.026);
 varying vec4 tint;
 void vertex(){ tint = COLOR; }
@@ -64,25 +64,28 @@ void fragment(){
 		float edge=0.15+0.06*cos(theta*3.0);
 		base=mix(base,vec3(0.025,0.03,0.035),1.0-smoothstep(edge-0.009,edge+0.012,rr));
 	}
-	// Glossy phenolic resin: broad diffuse body shading, subtle reflected
-	// cloth and narrow overhead light-box reflections in the clear finish.
+	// One coherent overhead lighting environment. Reflections are evaluated
+	// in reflected-ray space, so the rectangular softbox bends on the sphere.
 	vec3 light=normalize(vec3(-0.32,-0.42,0.85));
-	float diffuse=0.64+0.36*max(0.0,dot(n,light));
-	float rim=pow(max(0.0,n.z),0.42);
-	vec3 color=base*diffuse*(0.65+0.35*rim);
-	vec3 reflected=reflect(vec3(0.0,0.0,-1.0),n);
-	float cloth=smoothstep(0.15,0.85,q.y)*(1.0-0.60*rim);
-	color+=vec3(0.014,0.065,0.071)*cloth;
-	float fresnel=0.028+0.10*pow(1.0-max(0.0,n.z),3.0);
-	color+=vec3(0.18,0.20,0.22)*fresnel;
-	vec2 h1=vec2((q.x+0.31+q.y*0.24)/0.20,(q.y+0.52)/0.050);
-	vec2 h2=vec2((q.x+0.04+q.y*0.24)/0.18,(q.y+0.39)/0.039);
-	float strip1=exp(-dot(h1,h1));
-	float strip2=exp(-dot(h2,h2));
-	float glint=pow(max(0.0,dot(reflected,normalize(vec3(0.63,-0.47,0.61)))),85.0);
-	float ambient_gloss=pow(max(0.0,dot(n,light)),10.0);
-	color+=vec3(1.0,0.98,0.94)*(0.76*strip1+0.62*strip2+0.64*glint+0.055*ambient_gloss);
-	float alpha=(1.0-smoothstep(0.94,1.0,d))*tint.a;
+	float ndl=max(0.0,dot(n,light));
+	float nz=max(0.0,n.z);
+	float fresnel=0.035+0.28*pow(1.0-nz,4.0);
+	float ambient=0.49+0.19*nz;
+	vec3 color=base*(ambient+0.38*ndl);
+	// The teal cloth is reflected near the lower hemisphere, not painted
+	// over the numbered inlay. Dark resin retains a visible silhouette.
+	float lower=smoothstep(0.05,0.95,length(q))*(0.38+0.62*smoothstep(-0.55,0.8,q.y));
+	color+=vec3(0.012,0.074,0.087)*lower;
+	color=mix(color,vec3(0.21,0.24,0.25),fresnel*0.6);
+	vec3 ray=reflect(vec3(0.0,0.0,-1.0),n);
+	vec2 box_uv=(ray.xy-vec2(-0.32,-0.42))*vec2(1.0,1.0);
+	float softbox=(1.0-smoothstep(0.26,0.36,abs(box_uv.x)))*(1.0-smoothstep(0.065,0.125,abs(box_uv.y)))*smoothstep(0.35,0.65,ray.z);
+	float halo=exp(-dot(box_uv*vec2(2.1,6.8),box_uv*vec2(2.1,6.8)))*max(0.0,ray.z);
+	float secondary=(1.0-smoothstep(0.17,0.24,abs(ray.x-0.47)))*(1.0-smoothstep(0.028,0.075,abs(ray.y+0.34)))*smoothstep(0.3,0.65,ray.z);
+	// Clear polished resin: bright reflected source with a soft penumbra.
+	color=mix(color,vec3(1.0,0.98,0.94),clamp(softbox*0.88+halo*0.12+secondary*0.29,0.0,0.94));
+	float aa=max(fwidth(d),0.012)*0.65;
+	float alpha=(1.0-smoothstep(1.0-aa,1.0+aa,d))*tint.a;
 	if(pocket_clip.z>0.0){
 		vec2 p=q+pocket_clip.xy;
 		float edge=length(p);
