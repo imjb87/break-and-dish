@@ -30,8 +30,8 @@ func _run() -> void:
 		var inward: Vector2 = Physics._pocket_inward(pocket)
 		var lateral := inward.orthogonal()
 		for side in [-1.0,1.0]:
-			var jaw_point := pocket+inward*Physics.CORNER_THROAT_JAW_DEPTH+lateral*Physics.CORNER_THROAT_HALF_WIDTH*side
-			var origin := jaw_point+inward*35.0
+			var jaw_point: Vector2 = pocket+inward*Physics.CORNER_THROAT_JAW_DEPTH+lateral*Physics.CORNER_THROAT_HALF_WIDTH*side
+			var origin: Vector2 = jaw_point+inward*35.0
 			var hit := sim._jaw_hit(origin,-inward,70.0,test_ball.radius)
 			check(hit.z>=0.0 and hit.z<35.0,"swept corner jaw intercept %d side %.0f" % [index,side])
 			var clear := sim._jaw_hit(pocket+inward*42.0,-inward,42.0,test_ball.radius)
