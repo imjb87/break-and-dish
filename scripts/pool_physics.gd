@@ -477,7 +477,7 @@ func _integrate(dt: float) -> void:
 		for ball in balls:
 			if ball.active:
 				if physical_contacts and iteration==0:
-					_sweep_jaws(ball,dt)
+					_sweep_cushions(ball,dt)
 				_cushions(ball)
 				if physical_contacts:
 					_capture_throat(ball)
@@ -572,15 +572,17 @@ static func _rail_impulse(ball: Ball,n: Vector2,jaw: bool) -> void:
 	friction.y = maxf(friction.y,-ball.mass*ball.vel.dot(n)/h)
 	_apply_impulse(ball,arm,tangent*friction.x+slope*friction.y)
 
-# First approaching contact with a rounded jaw segment, including its tips.
-# Return normal.xy and travel distance.z; negative distance means clear.
-func _jaw_hit(origin: Vector2,dir: Vector2,distance: float,radius: float) -> Vector3:
+# Earliest approaching contact with ANY cushion, including round endpoints.
+# xy = normal, z = travel, w = jaw flag. Negative travel means no contact.
+func _rail_hit(origin: Vector2,dir: Vector2,distance: float,radius: float,jaws_only: bool=false) -> Vector4:
 	var best := distance+0.001
 	var normal := Vector2.ZERO
+	var winning_jaw := false
 	var overlap_distance := INF
 	for rail in rails:
 		var edge := rail[1]-rail[0]
-		if absf(edge.x)<0.01 or absf(edge.y)<0.01:
+		var jaw := absf(edge.x)>=0.01 and absf(edge.y)>=0.01
+		if jaws_only and not jaw:
 			continue
 		var nearest := Geometry2D.get_closest_point_to_segment(origin,rail[0],rail[1])
 		var offset := origin-nearest
@@ -593,6 +595,7 @@ func _jaw_hit(origin: Vector2,dir: Vector2,distance: float,radius: float) -> Vec
 				best = 0.0
 				overlap_distance = offset.length_squared()
 				normal = offset.normalized()
+				winning_jaw = jaw
 			continue
 		var perpendicular := edge.normalized().orthogonal()
 		for side in [-1.0,1.0]:
@@ -605,6 +608,7 @@ func _jaw_hit(origin: Vector2,dir: Vector2,distance: float,radius: float) -> Vec
 				if travel<best:
 					best = travel
 					normal = n
+					winning_jaw = jaw
 		for endpoint in rail:
 			var travel := _ray_circle(origin,dir,endpoint,radius)
 			if travel>=0.0 and travel<best:
@@ -612,10 +616,17 @@ func _jaw_hit(origin: Vector2,dir: Vector2,distance: float,radius: float) -> Vec
 				if dir.dot(n)<-0.00001:
 					best = travel
 					normal = n
-	return Vector3(normal.x,normal.y,best) if best<=distance and normal!=Vector2.ZERO else Vector3(0,0,-1)
+					winning_jaw = jaw
+	return Vector4(normal.x,normal.y,best,1.0 if winning_jaw else 0.0) if best<=distance and normal!=Vector2.ZERO else Vector4(0,0,-1,0)
 
-func _sweep_jaws(ball: Ball,_dt: float) -> void:
-	if ball.pos.y>TOP+55.0 and ball.pos.y<BOTTOM-55.0:
+func _jaw_hit(origin: Vector2,dir: Vector2,distance: float,radius: float) -> Vector3:
+	var hit := _rail_hit(origin,dir,distance,radius,true)
+	return Vector3(hit.x,hit.y,hit.z)
+
+func _sweep_cushions(ball: Ball,_dt: float) -> void:
+	# Skip only if both ends are safely inside the radius-inset bed.
+	var safe := Rect2(LEFT+ball.radius+0.01,TOP+ball.radius+0.01,RIGHT-LEFT-2.0*ball.radius-0.02,BOTTOM-TOP-2.0*ball.radius-0.02)
+	if safe.has_point(ball.jaw_start) and safe.has_point(ball.pos):
 		return
 	if ball.jaw_time<=0.000001:
 		return
@@ -624,7 +635,7 @@ func _sweep_jaws(ball: Ball,_dt: float) -> void:
 	var distance := delta.length()
 	if distance<0.000001:
 		return
-	var hit := _jaw_hit(start,delta/distance,distance,ball.radius)
+	var hit := _rail_hit(start,delta/distance,distance,ball.radius)
 	if hit.z<0.0:
 		return
 	var n := Vector2(hit.x,hit.y)
@@ -645,7 +656,7 @@ func _sweep_jaws(ball: Ball,_dt: float) -> void:
 		ball.side = end_side
 		return
 	ball.pos = start+delta/distance*hit.z+n*0.002
-	_rail_impulse(ball,n,true)
+	_rail_impulse(ball,n,hit.w>0.5)
 	if ball.kind==Kind.WHITE:
 		white_rail_hits += 1
 	if first_contact!=-1:
@@ -662,7 +673,7 @@ func _sweep_jaws(ball: Ball,_dt: float) -> void:
 		if travel<0.000001:
 			break
 		var dir := displacement/travel
-		var next := _jaw_hit(ball.pos,dir,travel,ball.radius)
+		var next := _rail_hit(ball.pos,dir,travel,ball.radius)
 		if next.z<0.0:
 			ball.pos += displacement
 			break
@@ -676,7 +687,7 @@ func _sweep_jaws(ball: Ball,_dt: float) -> void:
 		remaining -= elapsed
 		if ball.vel.dot(n)>=0.0:
 			break
-		_rail_impulse(ball,n,true)
+		_rail_impulse(ball,n,next.w>0.5)
 		if ball.kind==Kind.WHITE:
 			white_rail_hits += 1
 	ball.jaw_time = 0.0
