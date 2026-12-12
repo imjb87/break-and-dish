@@ -10,20 +10,20 @@ const SPHERE_SHADER = preload("res://assets/sphere.gdshader")
 const NUMBERS = preload("res://assets/numbers.svg")
 const DRILL_RECT := Rect2(-70,640,150,52)
 const DIAG_RECT := Rect2(1200,640,151,52)
-const RESET_RECT := Rect2(1130,20,130,48)
+const RESET_RECT := Rect2(1130,12,130,36)
 const AIM_RECT := Rect2(115,80,1050,575)
 const FINE_RECT := Rect2(1248,145,88,460)
-const SPIN_RECT := Rect2(1050,12,65,64)
+const SPIN_RECT := Rect2(1050,6,65,46)
 const SPIN_CENTER := Vector2(640,360)
 const SPIN_RADIUS := 258.0
 const TABLE_TEXTURE = preload("res://assets/table.svg")
 const UI_TEXTURE = preload("res://assets/hud.svg")
 const EDITOR_TEXTURE = preload("res://assets/creator.svg")
-const EDITOR_RECT := Rect2(110,0,1060,76)
+const EDITOR_RECT := Rect2(110,2,1060,51)
 const EDITOR_TOGGLE := Rect2(20,14,60,58)
 const PALETTE_START := 154.0
 const PALETTE_STEP := 58.0
-const PALETTE_Y := 48.0
+const PALETTE_Y := 34.2
 const BACKGROUND_TEXTURE = preload("res://assets/arena.svg")
 const HANDLE_TEXTURE = preload("res://assets/power_handle.svg")
 const SPIN_TEXTURE = preload("res://assets/spin_ball.svg")
@@ -96,7 +96,7 @@ var cloth_grain: ImageTexture
 var table_sprite: Sprite2D
 var background_layer: Node2D
 const TABLE_MATERIAL = preload("res://assets/table_material.gdshader")
-const WHITE_SETUP_RECT := Rect2(960,26,72,44)
+const WHITE_SETUP_RECT := Rect2(960,19.5,72,29.5)
 
 func _ready() -> void:
 	font = ThemeDB.fallback_font
@@ -274,19 +274,19 @@ func _begin(id: int,p: Vector2) -> void:
 			selected_number = -1
 			placing = true
 			return
-		if Rect2(622,26,92,44).has_point(p):
+		if Rect2(622,19.5,92,29.5).has_point(p):
 			palette_yellow = not palette_yellow
 			selected_number = -1
 			return
-		if Rect2(725,26,106,44).has_point(p):
+		if Rect2(725,19.5,106,29.5).has_point(p):
 			drill = false
 			_reset()
 			return
-		if Rect2(840,26,106,44).has_point(p):
+		if Rect2(840,19.5,106,29.5).has_point(p):
 			drill = true
 			_reset()
 			return
-		if Rect2(120,24,465,48).has_point(p):
+		if Rect2(120,18,465,33).has_point(p):
 			var index := clampi(roundi((p.x-PALETTE_START)/PALETTE_STEP),0,7)
 			selected_number = (index+9 if index<7 else 8) if palette_yellow else index+1
 			pointer = id
@@ -463,7 +463,7 @@ func _draw() -> void:
 	if font == null:
 		return
 	if not editor_mode:
-		draw_texture_rect(UI_TEXTURE,Rect2(-80,0,1440,720),false)
+		draw_texture_rect_region(UI_TEXTURE,Rect2(-80,0,1440,54),Rect2(0,0,UI_TEXTURE.get_width(),UI_TEXTURE.get_height()*76.0/720.0))
 	_draw_return()
 	for ball in sim.balls:
 		if ball.active:
@@ -485,7 +485,7 @@ func _draw() -> void:
 		_label(Vector2(180,692),"%.0f%% / %.2f lengths / %.2fs" % [sim.last_power*100.0,sim.shot_distance/960.0,sim.shot_time],12)
 
 func _draw_return() -> void:
-	draw_texture_rect(RETURN_TEXTURE,Rect2(290,672,700,44),false)
+	draw_texture_rect(RETURN_TEXTURE,Rect2(290,664,700,44),false)
 
 func _make_sphere() -> Sprite2D:
 	var sprite := Sprite2D.new()
@@ -526,7 +526,7 @@ func _return_destination(index: int) -> Vector2:
 	var x := 986.0
 	for i in range(index):
 		x -= 2.0*_return_radius(sim.return_numbers[i])
-	return Vector2(x-_return_radius(sim.return_numbers[index]),694.0)
+	return Vector2(x-_return_radius(sim.return_numbers[index]),686.0)
 
 func _sync_spheres() -> void:
 	var index := 0
@@ -571,7 +571,7 @@ func _sync_spheres() -> void:
 		var kind := Physics.Kind.WHITE if number==0 else (Physics.Kind.BLACK if number==8 else (Physics.Kind.RED if number<8 else Physics.Kind.YELLOW))
 		var radius := _return_radius(number)
 		var destination := _return_destination(i)
-		var entrance := Vector2(294.0+radius,694.0)
+		var entrance := Vector2(294.0+radius,686.0)
 		var ease := 1.0-pow(1.0-t,1.7)
 		var location := entrance.lerp(destination,ease)
 		_sphere(sprite,location,radius,kind,number,Basis(Vector3.UP,(location.x-entrance.x)/radius))
@@ -583,7 +583,7 @@ func _sync_spheres() -> void:
 		for i in range(8):
 			var number := (i+9 if i<7 else 8) if palette_yellow else i+1
 			var kind := Physics.Kind.BLACK if number==8 else (Physics.Kind.RED if number<8 else Physics.Kind.YELLOW)
-			_sphere(palette_sprites[i],Vector2(PALETTE_START+i*PALETTE_STEP,PALETTE_Y),19.0,kind,number,Basis.IDENTITY)
+			_sphere(palette_sprites[i],Vector2(PALETTE_START+i*PALETTE_STEP,PALETTE_Y),13.0,kind,number,Basis.IDENTITY)
 		return
 	var red_index := 0
 	var yellow_index := 0
@@ -591,10 +591,10 @@ func _sync_spheres() -> void:
 		if not ball.active:
 			continue
 		if ball.kind == Physics.Kind.RED:
-			_sphere(hud_sprites[red_index],Vector2(144+red_index*26,52),10,ball.kind,ball.number,Basis.IDENTITY)
+			_sphere(hud_sprites[red_index],Vector2(144+red_index*26,37),7,ball.kind,ball.number,Basis.IDENTITY)
 			red_index += 1
 		elif ball.kind == Physics.Kind.YELLOW:
-			_sphere(hud_sprites[7+yellow_index],Vector2(817+yellow_index*26,52),10,ball.kind,ball.number,Basis.IDENTITY)
+			_sphere(hud_sprites[7+yellow_index],Vector2(817+yellow_index*26,37),7,ball.kind,ball.number,Basis.IDENTITY)
 			yellow_index += 1
 
 func _ball_shadow(p: Vector2,r: float,opacity: float) -> void:
@@ -714,20 +714,20 @@ func _hud() -> void:
 	draw_texture_rect(SIDE_RIGHT,Rect2(1260+right_shift,151,72,440),false)
 	if editor_mode:
 		draw_texture_rect(EDITOR_TEXTURE,EDITOR_RECT,false)
-		_center_label(Vector2(640,19),"Tap or drag the balls to set up a shot",17,Color("#dddde3"))
-		_center_label(Vector2(668,54),"9 – 15" if palette_yellow else "1 – 8",16)
-		_center_label(Vector2(778,54),"RACK",16)
-		_center_label(Vector2(893,54),"CLEAR",16)
+		_center_label(Vector2(640,14),"Tap or drag the balls to set up a shot",13,Color("#dddde3"))
+		_center_label(Vector2(668,39),"9 – 15" if palette_yellow else "1 – 8",13)
+		_center_label(Vector2(778,39),"RACK",13)
+		_center_label(Vector2(893,39),"CLEAR",13)
 		_panel(WHITE_SETUP_RECT,Color("#225d8b"),8,Color("#85b4cc"))
-		_center_label(WHITE_SETUP_RECT.get_center()+Vector2(0,5),"WHITE",14)
+		_center_label(WHITE_SETUP_RECT.get_center()+Vector2(0,4),"WHITE",12)
 		if selected_number>=0:
 			var index := (selected_number-9 if selected_number!=8 else 7) if palette_yellow else selected_number-1
-			draw_arc(Vector2(PALETTE_START+index*PALETTE_STEP,PALETTE_Y),22,0,TAU,36,Color("#f8db70"),2.5,true)
+			draw_arc(Vector2(PALETTE_START+index*PALETTE_STEP,PALETTE_Y),15,0,TAU,36,Color("#f8db70"),2.5,true)
 	else:
-		_label(Vector2(130,29),"YOU",19)
-		_label(Vector2(804,29),"PRACTICE",19)
-		_center_label(Vector2(612,30),"BREAK & DISH",19,Color("#f5e4ba"))
-		_center_label(Vector2(612,56),"FREE PLAY",15,Color("#b8c9dc"))
+		_label(Vector2(130,21),"YOU",14)
+		_label(Vector2(804,21),"PRACTICE",14)
+		_center_label(Vector2(612,22),"BREAK & DISH",14,Color("#f5e4ba"))
+		_center_label(Vector2(612,40),"FREE PLAY",11,Color("#b8c9dc"))
 	var menu := _menu_rect()
 	_panel(menu,Color("#2588c7") if editor_mode else Color("#263e55"),10,Color("#b1b8c7"))
 	for i in range(3):
@@ -738,8 +738,9 @@ func _hud() -> void:
 		draw_circle(spin_centre+Vector2(0,2),34,Color("#090d16"),true,-1,true)
 		draw_circle(spin_centre,32,Color("#8c8996"),true,-1,true)
 		draw_circle(spin_centre,30,Color("#252630"),true,-1,true)
-	draw_texture_rect(SPIN_TEXTURE,Rect2(spin_centre-Vector2.ONE*27.0,Vector2.ONE*54.0),false)
-	draw_arc(_spin_rect().get_center()+spin*26,4.5,0,TAU,24,Color("#dd2638"),2.4,true)
+	var spin_size := 27.0 if editor_mode else 19.0
+	draw_texture_rect(SPIN_TEXTURE,Rect2(spin_centre-Vector2.ONE*spin_size,Vector2.ONE*spin_size*2.0),false)
+	draw_arc(_spin_rect().get_center()+spin*(spin_size-1.0),4.5,0,TAU,24,Color("#dd2638"),2.4,true)
 	# The static shell and controls are textured once; only moving parts are drawn here.
 	for i in range(48):
 		var y := 176.0+fposmod(i*8.125+wheel_offset,390.0)
@@ -762,6 +763,6 @@ func _hud() -> void:
 	_panel(DIAG_RECT,Color("#28435a"),9,Color("#8794a8"))
 	_panel(DRILL_RECT,Color("#28435a"),9,Color("#8794a8"))
 	if not editor_mode:
-		_center_label(Vector2(1195,51),"RESET",18)
+		_center_label(Vector2(1195,37),"RESET",14)
 	_center_label(DRILL_RECT.get_center()+Vector2(0,5),"RACK" if drill else "SHOT LAB",15,Color("#d8e4f0"))
 	_center_label(DIAG_RECT.get_center()+Vector2(0,5),"STATS ON" if show_diagnostics else "STATS",15,Color("#d8e4f0"))
