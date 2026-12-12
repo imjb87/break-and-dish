@@ -179,8 +179,12 @@ func _initialize() -> void:
 	# following the same path as a gentle pot.
 	falling.pos = pocket
 	falling.drop_velocity = Vector2(1800,0)
-	sim._pocket_step(falling,0.02)
-	check(falling.drop_velocity.x<0.0 and falling.drop_velocity.length()<1800.0,"hard pot rebounds from liner with energy loss")
+	# Measure immediately after the first impact; the smaller Iron Man
+	# cavity can produce several rebounds during the old 20 ms interval.
+	var hits_before: int = falling.drop_wall_hits
+	var impact_time := Physics.pocket_centre_limit(falling)/1800.0+0.001
+	sim._pocket_step(falling,impact_time)
+	check(falling.drop_wall_hits==hits_before+1 and falling.drop_velocity.x<0.0 and falling.drop_velocity.length()<1800.0,"hard pot rebounds from liner with energy loss")
 	check(sim.pocketed_numbers.is_empty() and sim.return_numbers.is_empty(),"entering the mouth does not commit a pot")
 	var saw_floor := false
 	var saw_chute := false
