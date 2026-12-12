@@ -30,6 +30,12 @@ const SLOW_ROLL_SPEED := 180.0
 const SLOW_ROLL_DRAG := 40.0
 const BALL_RESTITUTION := 0.97
 const RAIL_RESTITUTION := 0.90
+# Empirical rubber response: gentle impacts lose a larger fraction of
+# their normal speed, while firmer impacts approach the elastic limit.
+const CUSHION_SOFT_SPEED := 70.0
+const CUSHION_FIRM_SPEED := 900.0
+const CUSHION_SOFT_LOSS := 0.19
+const CUSHION_FIRM_GAIN := 0.045
 const SLIDING_OBLIQUE_RESTITUTION := 0.84
 const SLIDING_TANGENT_LOSS := 0.30
 const SLIDING_ROLL_RESTITUTION := 0.80
@@ -477,6 +483,13 @@ func _collide(i: int,j: int,dt: float,first_iteration: bool) -> void:
 	if i==0 and first_contact==-1:
 		first_contact = j
 
+static func cushion_restitution(base: float,normal_speed: float) -> float:
+	# Calibrate to the normal component, not the total speed. A glancing
+	# impact can remain gentle even if the ball travels quickly along a rail.
+	var soft := 1.0-smoothstep(0.0,CUSHION_SOFT_SPEED,normal_speed)
+	var firm := smoothstep(250.0,CUSHION_FIRM_SPEED,normal_speed)
+	return clampf(base-CUSHION_SOFT_LOSS*soft+CUSHION_FIRM_GAIN*firm,0.0,0.96)
+
 func _cushions(ball: Ball) -> void:
 	if ball.pos.x>LEFT+ball.radius and ball.pos.x<RIGHT-ball.radius and ball.pos.y>TOP+ball.radius and ball.pos.y<BOTTOM-ball.radius:
 		return
@@ -508,6 +521,7 @@ func _cushions(ball: Ball) -> void:
 				# Keep the established head-on response; blend by incidence angle.
 				restitution = lerpf(RAIL_RESTITUTION,SLIDING_OBLIQUE_RESTITUTION,weight)
 				ball.vel -= tangent*tangent_speed*SLIDING_TANGENT_LOSS*weight
+			restitution = cushion_restitution(restitution,absf(speed))
 			ball.vel -= n*(1.0+restitution)*speed
 			if rolling:
 				ball.roll = ball.vel
