@@ -73,6 +73,8 @@ var drill := false
 var power_grab := 0.0
 var cue_start_angle := 0.0
 var return_progress: Array[float] = []
+var white_return_hold := 0.0
+const WHITE_RETURN_HOLD := 0.22
 var screen_size := Vector2(1440,720)
 var side_extra := 0.0
 var side_left_delta := 0.0
@@ -115,7 +117,7 @@ func _ready() -> void:
 	add_child(table_sprite)
 	for i in range(16):
 		ball_sprites.append(_make_sphere())
-	for i in range(15):
+	for i in range(16):
 		return_sprites.append(_make_sphere())
 	for i in range(14):
 		hud_sprites.append(_make_sphere())
@@ -148,7 +150,7 @@ func _layout() -> void:
 	dirty = true
 
 func _process(delta: float) -> void:
-	var target_slide := 1.0 if sim.moving() else 0.0
+	var target_slide := 1.0 if sim.moving() or not sim.balls[0].active else 0.0
 	var next_slide := move_toward(controls_slide,target_slide,delta*5.5)
 	if next_slide != controls_slide:
 		controls_slide = next_slide
@@ -157,14 +159,14 @@ func _process(delta: float) -> void:
 	if next_spin!=spin_tween:
 		spin_tween = next_spin
 		dirty = true
-	while return_progress.size()<sim.pocketed_balls.size():
+	while return_progress.size()<sim.return_numbers.size():
 		return_progress.append(-(Physics.DROP_TIME+RETURN_DELAY)*RETURN_SPEED)
 	for i in range(return_progress.size()):
 		if return_progress[i]<1.0:
 			var next := minf(1.0,return_progress[i]+delta*RETURN_SPEED)
 			# Stagger multiple balls so they follow each other through the channel.
 			if i>0 and return_progress[i-1]<0.42:
-				next = minf(next,0.0)
+				next = minf(next,-0.001)
 			return_progress[i] = next
 			dirty = true
 	frame_ms = lerpf(frame_ms,delta*1000.0,0.08)
@@ -188,7 +190,15 @@ func _process(delta: float) -> void:
 		trace_angle = INF
 		dirty = true
 	if not sim.moving() and not sim.balls[0].active:
-		if sim.respot_white():
+		var slot: int = sim.return_numbers.find(0)
+		var ready := slot<0 # An escape recovery has no return animation.
+		if slot>=0 and slot<return_progress.size() and return_progress[slot]>=1.0:
+			white_return_hold += delta
+			ready = white_return_hold>=WHITE_RETURN_HOLD
+		if ready and sim.respot_white():
+			if slot>=0 and slot<return_progress.size():
+				return_progress.remove_at(slot)
+			white_return_hold = 0.0
 			break_placement = false
 			ball_in_hand = true
 			placing = false
@@ -251,7 +261,7 @@ func _begin(id: int,p: Vector2) -> void:
 		selected_number = -1
 		dirty = true
 		return
-	if editor_mode and not sim.moving() and stroke_left<=0.0:
+	if editor_mode and not sim.moving() and sim.balls[0].active and stroke_left<=0.0:
 		if WHITE_SETUP_RECT.has_point(p):
 			selected_number = -1
 			placing = true
@@ -290,7 +300,7 @@ func _begin(id: int,p: Vector2) -> void:
 	if not editor_mode and _reset_rect().has_point(p):
 		_reset()
 		return
-	if sim.moving() or stroke_left>0.0:
+	if sim.moving() or not sim.balls[0].active or stroke_left>0.0:
 		return
 	if _spin_rect().has_point(p) and not placing:
 		spin_open = true
@@ -368,7 +378,7 @@ func _end(id: int,p: Vector2,cancelled: bool) -> void:
 		return
 	if gesture == "editor_place":
 		if not cancelled and AIM_RECT.has_point(p):
-			var slot: int = sim.pocketed_numbers.find(selected_number)
+			var slot: int = sim.return_numbers.find(selected_number)
 			if sim.place_object(selected_number,p):
 				if slot>=0 and slot<return_progress.size():
 					return_progress.remove_at(slot)
@@ -422,6 +432,7 @@ func _reset() -> void:
 	spin_tween = 0.0
 	dirty = true
 	return_progress.clear()
+	white_return_hold = 0.0
 	selected_number = -1
 	if drill:
 		sim.empty_table()
@@ -472,7 +483,7 @@ func _draw() -> void:
 		_label(Vector2(447,641),"Tap to place the white",17)
 		if gesture == "place":
 			draw_circle(previous,Physics.WHITE_RADIUS,Color(1,1,1,0.65) if sim.can_place_white(previous) else Color(1,0.2,0.2,0.6))
-	elif not sim.moving() and (break_placement or ball_in_hand):
+	elif not sim.moving() and sim.balls[0].active and (break_placement or ball_in_hand):
 		var white_position: Vector2 = sim.balls[0].pos
 		var radius := Physics.WHITE_RADIUS+5.0
 		draw_arc(white_position,radius,0.0,TAU,48,Color(1,1,1,0.55),1.5,true)
@@ -532,7 +543,7 @@ func _sync_spheres() -> void:
 		index += 1
 	for i in range(return_sprites.size()):
 		var sprite := return_sprites[i]
-		if i>=return_progress.size() or return_progress[i]<0.0:
+		if i>=return_progress.size() or i>=sim.return_numbers.size() or return_progress[i]<0.0:
 			sprite.hide()
 			continue
 		var t := return_progress[i]
@@ -540,7 +551,10 @@ func _sync_spheres() -> void:
 		var entrance := Vector2(328.0,694.0)
 		var ease := 1.0-pow(1.0-t,1.7)
 		var location := entrance.lerp(destination,ease)
-		_sphere(sprite,location,14.6,sim.pocketed_balls[i],sim.pocketed_numbers[i],Basis(Vector3.UP,(location.x-entrance.x)/14.6))
+		var number: int = sim.return_numbers[i]
+		var kind := Physics.Kind.WHITE if number==0 else (Physics.Kind.BLACK if number==8 else (Physics.Kind.RED if number<8 else Physics.Kind.YELLOW))
+		var radius := Physics.WHITE_RADIUS if number==0 else Physics.RADIUS
+		_sphere(sprite,location,radius,kind,number,Basis(Vector3.UP,(location.x-entrance.x)/radius))
 	for sprite in palette_sprites:
 		sprite.hide()
 	for sprite in hud_sprites:
@@ -627,7 +641,7 @@ func _draw_spin_layer() -> void:
 		spin_layer.draw_string(font,Vector2(585,84),"CUE SPIN",HORIZONTAL_ALIGNMENT_LEFT,-1,22,Color(1,1,1,t))
 
 func _aim() -> void:
-	if sim.moving() or placing or gesture=="white_drag" or spin_open:
+	if sim.moving() or not sim.balls[0].active or placing or gesture=="white_drag" or spin_open:
 		return
 	var origin: Vector2 = sim.balls[0].pos
 	var dir := Vector2.from_angle(angle)
@@ -637,7 +651,7 @@ func _aim() -> void:
 	cue_layer.draw_set_transform(Vector2.ZERO)
 
 func _draw_guide() -> void:
-	if sim.moving() or placing or gesture=="white_drag" or stroke_left>0.0 or spin_open or selected_number>=0:
+	if sim.moving() or not sim.balls[0].active or placing or gesture=="white_drag" or stroke_left>0.0 or spin_open or selected_number>=0:
 		return
 	var origin: Vector2 = sim.balls[0].pos
 	var dir := Vector2.from_angle(angle)
