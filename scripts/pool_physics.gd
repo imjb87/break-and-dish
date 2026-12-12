@@ -43,6 +43,8 @@ const DROP_TIME := sqrt(2.0*DROP_DEPTH/GRAVITY)
 const POCKET_WALL_E := 0.56
 const POCKET_WALL_TANGENT := 0.90
 const POCKET_FLOOR_DEPTH := RADIUS*1.7
+# Provisional slope of the unsupported throat toward the liner well.
+const POCKET_ENTRY_SLOPE := 0.24
 const POCKET_FLOOR_E := 0.20
 const POCKET_SLOPE := 0.085
 const POCKET_FLOOR_DAMPING := 3.0
@@ -630,6 +632,37 @@ func _pocket_step(ball: Ball,dt: float) -> void:
 			ball.drop = 0.0
 			_commit_pot(ball)
 		return
+	# Capture at the mouth is not the same as entering the circular well.
+	# A slowly arriving ball can still be supported by the throat/slate lip.
+	# Constrain its descent until it crosses into the opening. Gravity along
+	# the sloping throat then carries it into the well, instead of dropping
+	# it vertically through the bed. Fast entries keep their free-flight
+	# momentum if they reach the cavity before the support is needed.
+	if ball.drop_stage==0 and ball.drop_depth>=0.0:
+		var offset := ball.pos-pocket
+		var opening := pocket_opening(pocket)
+		var distance := offset.length()
+		if distance>limit and offset.dot(inward)>0.0 and ball.drop_velocity.dot(offset)<=0.0:
+			var toward := -offset.normalized()
+			var next := offset+ball.drop_velocity*dt
+			var gap := maxf(0.0,opening-next.length())
+			# A sphere supported by the lip drops by R-sqrt(R²-gap²).
+			# Once the complete centre clearance is reached, it is free.
+			var support_depth := ball.radius-sqrt(maxf(0.0,ball.radius*ball.radius-gap*gap))
+			var free_depth := ball.drop_depth+ball.drop_vz*dt+0.5*GRAVITY*dt*dt
+			if next.length()>limit and free_depth>support_depth:
+				var initial := ball.drop_velocity
+				var slope := maxf(POCKET_ENTRY_SLOPE,minf(0.75,gap/maxf(1.0,ball.radius)))
+				ball.drop_velocity += toward*GRAVITY*slope/(1.0+INERTIA_FACTOR)*dt
+				ball.pos += (initial+ball.drop_velocity)*0.5*dt
+				var new_gap := clampf(opening-ball.pos.distance_to(pocket),0.0,ball.radius)
+				var next_depth := ball.radius-sqrt(maxf(0.0,ball.radius*ball.radius-new_gap*new_gap))
+				ball.drop_depth = minf(free_depth,next_depth)
+				ball.drop_vz = maxf(0.0,(ball.drop_depth-minf(support_depth,ball.drop_depth))/dt)
+				ball.drop_omega = Vector3(-ball.drop_velocity.y,ball.drop_velocity.x,0.0)/ball.radius
+				if ball.drop_omega.length_squared()>0.00001:
+					ball.orientation = (Basis(ball.drop_omega.normalized(),ball.drop_omega.length()*dt)*ball.orientation).orthonormalized()
+				return
 	# Free fall retains incoming linear and angular velocity. The liner
 	# floor can bounce the ball, and its slope leads into a separate chute.
 	var grounded := ball.drop_stage==1 and ball.drop_depth>=POCKET_FLOOR_DEPTH-0.001 and absf(ball.drop_vz)<1.0
