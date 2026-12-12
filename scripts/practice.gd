@@ -8,8 +8,8 @@ const SIDE_LEFT = preload("res://assets/power_track.svg")
 const SIDE_RIGHT = preload("res://assets/aim_track.svg")
 const SPHERE_SHADER = preload("res://assets/sphere.gdshader")
 const NUMBERS = preload("res://assets/numbers.svg")
-const DRILL_RECT := Rect2(18,644,150,56)
-const DIAG_RECT := Rect2(1112,650,151,50)
+const DRILL_RECT := Rect2(-70,640,150,52)
+const DIAG_RECT := Rect2(1200,640,151,52)
 const RESET_RECT := Rect2(1130,20,130,48)
 const AIM_RECT := Rect2(115,80,1050,575)
 const FINE_RECT := Rect2(1248,145,88,460)
@@ -187,6 +187,15 @@ func _input(event: InputEvent) -> void:
 			elif event.keycode == KEY_RIGHT:
 				angle += 0.002
 
+func _menu_rect() -> Rect2:
+	return Rect2(-8.0+side_left_delta-27.0,14,54,54)
+
+func _spin_rect() -> Rect2:
+	return Rect2(1296.0+side_right_delta-32.5,12,65,64) if editor_mode else SPIN_RECT
+
+func _reset_rect() -> Rect2:
+	return Rect2(1296.0+side_right_delta-30.0,85,60,50) if editor_mode else RESET_RECT
+
 func _begin(id: int,p: Vector2) -> void:
 	if pointer != -2:
 		return
@@ -195,7 +204,7 @@ func _begin(id: int,p: Vector2) -> void:
 		gesture = "spin"
 		_set_spin(p)
 		return
-	if EDITOR_TOGGLE.has_point(p):
+	if _menu_rect().has_point(p):
 		editor_mode = not editor_mode
 		selected_number = -1
 		dirty = true
@@ -232,12 +241,12 @@ func _begin(id: int,p: Vector2) -> void:
 		drill = not drill
 		_reset()
 		return
-	if RESET_RECT.has_point(p):
+	if _reset_rect().has_point(p):
 		_reset()
 		return
 	if sim.moving() or stroke_left>0.0:
 		return
-	if SPIN_RECT.has_point(p) and not placing:
+	if _spin_rect().has_point(p) and not placing:
 		spin_open = true
 		return
 	pointer = id
@@ -302,7 +311,10 @@ func _end(id: int,p: Vector2,cancelled: bool) -> void:
 		return
 	if gesture == "editor_place":
 		if not cancelled and AIM_RECT.has_point(p):
+			var slot: int = sim.pocketed_numbers.find(selected_number)
 			if sim.place_object(selected_number,p):
+				if slot>=0 and slot<return_progress.size():
+					return_progress.remove_at(slot)
 				selected_number = -1
 				trace_angle = INF
 		pointer = -2
@@ -409,7 +421,7 @@ func _draw() -> void:
 		_label(Vector2(180,692),"%.0f%% / %.2f lengths / %.2fs" % [sim.last_power*100.0,sim.shot_distance/960.0,sim.shot_time],12)
 
 func _draw_return() -> void:
-	draw_texture_rect(RETURN_TEXTURE,Rect2(290,653,700,58),false)
+	draw_texture_rect(RETURN_TEXTURE,Rect2(290,666,700,48),false)
 
 func _make_sphere() -> Sprite2D:
 	var sprite := Sprite2D.new()
@@ -453,8 +465,8 @@ func _sync_spheres() -> void:
 			sprite.hide()
 			continue
 		var t := return_progress[i]
-		var destination := Vector2(946.0-i*33.0,681.0)
-		var entrance := Vector2(328.0,681.0)
+		var destination := Vector2(946.0-i*33.0,690.0)
+		var entrance := Vector2(328.0,690.0)
 		var ease := 1.0-pow(1.0-t,2.0)
 		var location := entrance.lerp(destination,ease)
 		_sphere(sprite,location,14.6,sim.pocketed_balls[i],sim.pocketed_numbers[i],Basis(Vector3.UP,(location.x-entrance.x)/14.6))
@@ -523,7 +535,7 @@ func _draw_spin_layer() -> void:
 		return
 	var t := smoothstep(0.0,1.0,spin_tween)
 	spin_layer.draw_rect(Rect2(-position,screen_size),Color(0.01,0.02,0.035,0.76*t))
-	var centre := SPIN_RECT.get_center().lerp(SPIN_CENTER,t)
+	var centre := _spin_rect().get_center().lerp(SPIN_CENTER,t)
 	var radius := lerpf(23.0,SPIN_RADIUS,t)
 	var size := Vector2.ONE*radius*2.0
 	spin_layer.draw_texture_rect(BALL_SHADOW,Rect2(centre-size*0.58+Vector2(5,12),size*1.16),false)
@@ -590,11 +602,13 @@ func _hud() -> void:
 		_label(Vector2(804,29),"PRACTICE",19)
 		_center_label(Vector2(612,30),"BREAK & DISH",19,Color("#f5e4ba"))
 		_center_label(Vector2(612,56),"FREE PLAY",15,Color("#b8c9dc"))
-	_panel(EDITOR_TOGGLE,Color("#2588c7") if editor_mode else Color("#263e55"),10,Color("#b1b8c7"))
+	var menu := _menu_rect()
+	_panel(menu,Color("#2588c7") if editor_mode else Color("#263e55"),10,Color("#b1b8c7"))
 	for i in range(3):
-		draw_line(Vector2(35,29+i*12),Vector2(65,29+i*12),Color.WHITE,3,true)
-	draw_texture_rect(SPIN_TEXTURE,Rect2(SPIN_RECT.get_center()-Vector2.ONE*23.0,Vector2.ONE*46.0),false)
-	draw_arc(SPIN_RECT.get_center()+spin*22,4.5,0,TAU,24,Color("#dd2638"),2.4,true)
+		var y := menu.position.y+15.0+i*12.0
+		draw_line(Vector2(menu.position.x+13.0,y),Vector2(menu.end.x-13.0,y),Color.WHITE,3,true)
+	draw_texture_rect(SPIN_TEXTURE,Rect2(_spin_rect().get_center()-Vector2.ONE*23.0,Vector2.ONE*46.0),false)
+	draw_arc(_spin_rect().get_center()+spin*22,4.5,0,TAU,24,Color("#dd2638"),2.4,true)
 	# The static shell and controls are textured once; only moving parts are drawn here.
 	for i in range(48):
 		var y := 176.0+fposmod(i*8.125+wheel_offset,390.0)
@@ -615,9 +629,12 @@ func _hud() -> void:
 	if show_diagnostics:
 		_center_label(Vector2(60+POWER_SHIFT+left_shift,604),"%d%%" % roundi(power*100.0),15,Color("#dfd5bd"))
 	if editor_mode:
-		_panel(RESET_RECT,Color("#28435a"),9,Color("#8794a8"))
-		_panel(DIAG_RECT,Color("#28435a"),9,Color("#8794a8"))
-		_panel(DRILL_RECT,Color("#28435a"),9,Color("#8794a8"))
-	_center_label(Vector2(1195,51),"RESET",18)
-	_center_label(Vector2(93,679),"RACK" if drill else "SHOT LAB",15,Color("#d8e4f0"))
-	_center_label(Vector2(1187,681),"STATS ON" if show_diagnostics else "STATS",15,Color("#d8e4f0"))
+		_panel(_reset_rect(),Color("#176eae"),9,Color("#8794a8"))
+	_panel(DIAG_RECT,Color("#28435a"),9,Color("#8794a8"))
+	_panel(DRILL_RECT,Color("#28435a"),9,Color("#8794a8"))
+	if editor_mode:
+		_center_label(_reset_rect().get_center()+Vector2(0,5),"RACK",13)
+	else:
+		_center_label(Vector2(1195,51),"RESET",18)
+	_center_label(DRILL_RECT.get_center()+Vector2(0,5),"RACK" if drill else "SHOT LAB",15,Color("#d8e4f0"))
+	_center_label(DIAG_RECT.get_center()+Vector2(0,5),"STATS ON" if show_diagnostics else "STATS",15,Color("#d8e4f0"))

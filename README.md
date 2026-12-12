@@ -60,3 +60,5 @@ Power track frame-by-frame inspection at 53–54.65s confirms dim full gradient 
 
 ### Creator comparison and material pass
 Reopened both user videos and the actual corrected wide/tray renders. The reference is Creator Mode, so added a functional eight-ball palette with red/yellow toggle, rack, clear and drag/tap placement; retain the free-play HUD via the top-left toggle. Guide now renders above the balls, runs centre-to-centre, and shows an object direction and cue-ball tangent. Added a frozen-rail guide assertion and palette interaction test. Updated cloth to stronger centre lighting, fine procedural grain and darker edges; refined Pro15 number inlays, resin reflection and white rotor shape against official photos. Initial rack cue ball starts on baulk. No exact parity claimed or new APK released.
+
+Creator review follow-up: side-aligned spin/menu/rack controls use the same rectangles for drawing and input; tray no longer covers bottom cushion; removing a potted ball from the tray also removes its progress entry. Added actual 65% power capture for comparison. No public APK release.

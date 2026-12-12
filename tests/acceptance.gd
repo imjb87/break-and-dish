@@ -129,7 +129,7 @@ func _run() -> void:
 	scene._end(0,wheel+Vector2(0,100),false)
 	check(absf(scene.angle-0.05)<0.0001 and scene.stroke_left==0.0,"fine aim independent of power")
 	scene._reset()
-	scene._begin(0,Vector2(1082,44))
+	scene._begin(0,scene._spin_rect().get_center())
 	check(scene.spin_open,"open spin")
 	scene._begin(0,Vector2(640,360)-Vector2(0,129))
 	scene._end(0,Vector2(640,231),false)

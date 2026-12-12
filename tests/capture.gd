@@ -36,6 +36,13 @@ func _capture() -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
 	var wide_result := root.get_texture().get_image().save_png("user://wide.png")
+	scene.power = 0.65
+	scene.dirty = true
+	await process_frame
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var power_result := root.get_texture().get_image().save_png("user://power.png")
+	scene.power = 0.0
 	# Capture a populated return, not just an empty slot.
 	for i in range(1,8):
 		var ball = scene.sim.balls[i]
@@ -48,4 +55,4 @@ func _capture() -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
 	var tray_result := root.get_texture().get_image().save_png("user://tray.png")
-	quit(0 if result==OK and spin_result==OK and action_result==OK and wide_result==OK and tray_result==OK else 1)
+	quit(0 if result==OK and spin_result==OK and action_result==OK and wide_result==OK and tray_result==OK and power_result==OK else 1)
