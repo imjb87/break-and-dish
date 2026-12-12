@@ -15,9 +15,9 @@ const ROLL_DAMPING := 0.139
 const ROLL_RESTITUTION := 0.654
 const SLIDE := 600.0
 # Spin response is independent of the established linear shot-power curve.
-const DRAW_GAIN := 2.70
-const FOLLOW_GAIN := 2.50
-const VERTICAL_SPIN_GRIP := 0.38
+const DRAW_GAIN := 2.25
+const FOLLOW_GAIN := 2.18
+const VERTICAL_SPIN_GRIP := 0.10
 const SIDE_GAIN := 1.0
 const SIDE_DECAY := 90.0
 const SIDE_CUSHION_TRANSFER := 0.25
@@ -26,8 +26,8 @@ const SIDE_CUSHION_RETENTION := 0.66
 const MAX_STEPS := 12
 const DROP_TIME := 0.42
 const STOP_SPEED := 5.0
-const SLOW_ROLL_SPEED := 55.0
-const SLOW_ROLL_DRAG := 14.0
+const SLOW_ROLL_SPEED := 180.0
+const SLOW_ROLL_DRAG := 40.0
 const BALL_RESTITUTION := 0.97
 const RAIL_RESTITUTION := 0.90
 const SLIDING_OBLIQUE_RESTITUTION := 0.84
@@ -88,6 +88,8 @@ var shot_vertical_tip := 0.0
 var contact_mask := 0
 var pocketed_balls: Array[int] = []
 var pocketed_numbers: Array[int] = []
+# Presentation queue includes the white (number zero), unlike the scoring history.
+var return_numbers: Array[int] = []
 
 func _init() -> void:
 	for y in [TOP, BOTTOM]:
@@ -119,6 +121,7 @@ func rack() -> void:
 	balls.clear()
 	pocketed_balls.clear()
 	pocketed_numbers.clear()
+	return_numbers.clear()
 	balls.append(Ball.new(Vector2(400,372), Kind.WHITE, WHITE_RADIUS))
 	# Provisional rack pattern; official arrangement to be verified with rules.
 	var pattern := [Kind.RED, Kind.YELLOW, Kind.RED,
@@ -234,6 +237,7 @@ func place_object(number: int,p: Vector2) -> bool:
 	if slot>=0:
 		pocketed_numbers.remove_at(slot)
 		pocketed_balls.remove_at(slot)
+	return_numbers.erase(number)
 	return true
 
 func respot_white() -> bool:
@@ -258,6 +262,7 @@ func place_white(p: Vector2) -> bool:
 	balls[0].side = 0.0
 	balls[0].drop = 0.0
 	balls[0].active = true
+	return_numbers.erase(0)
 	return true
 
 func advance(delta: float) -> void:
@@ -413,6 +418,7 @@ func _pot(ball: Ball,pocket: Vector2) -> void:
 	ball.roll = Vector2.ZERO
 	ball.side = 0.0
 	potted.append(ball.kind)
+	return_numbers.append(ball.number)
 	if ball.kind != Kind.WHITE:
 		pocketed_balls.append(ball.kind)
 		pocketed_numbers.append(ball.number)
