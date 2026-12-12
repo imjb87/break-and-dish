@@ -28,13 +28,12 @@ const BACKGROUND_TEXTURE = preload("res://assets/arena.svg")
 const HANDLE_TEXTURE = preload("res://assets/power_handle.svg")
 const SPIN_TEXTURE = preload("res://assets/spin_ball.svg")
 const POWER_CUE = preload("res://assets/power_cue.svg")
-const CUE_LENGTH := 350.0
+const CUE_LENGTH := (Physics.RIGHT-Physics.LEFT)*0.48
 const BALL_TEXTURES = [preload("res://assets/ball_white.svg"),preload("res://assets/ball_red.svg"),preload("res://assets/ball_yellow.svg"),preload("res://assets/ball_black.svg")]
 const BALL_SHADOW = preload("res://assets/ball_shadow.svg")
 const POWER_TRAVEL := 328.0
 const POWER_TOP := 194.0
 const POWER_BOTTOM := 563.0
-const CUE_TRAVEL := 105.0
 const STROKE_TIME := 0.075
 const TEXT := Color("#edf3f6")
 const MUTED := Color("#9bafb9")
@@ -70,7 +69,6 @@ var slow_frames := 0
 var show_diagnostics := false
 var drill := false
 var power_grab := 0.0
-var cue_start_angle := 0.0
 var return_progress: Array[float] = []
 var white_return_hold := 0.0
 const WHITE_RETURN_HOLD := 0.22
@@ -319,11 +317,7 @@ func _begin(id: int,p: Vector2) -> void:
 		power = 0.0
 	elif Rect2(FINE_RECT.position+Vector2(side_right_delta,0),FINE_RECT.size).has_point(p) and not placing:
 		gesture = "fine"
-	elif not placing and _cue_hit(p):
-		gesture = "cue_pending"
-		cue_start_angle = angle
-		power = 0.0
-	elif AIM_RECT.has_point(p) and not placing:
+	elif not placing and (_cue_hit(p) or AIM_RECT.has_point(p)):
 		gesture = "aim"
 	else:
 		pointer = -2
@@ -351,19 +345,6 @@ func _drag(id: int,p: Vector2) -> void:
 		wheel_offset = fposmod(wheel_offset+p.y-previous.y,8.125)
 	elif gesture == "power":
 		power = clampf((p.y-POWER_TOP-power_grab)/POWER_TRAVEL,0.0,1.0)
-	elif gesture == "cue_pending":
-		var movement := p-anchor
-		var direction := Vector2.from_angle(cue_start_angle)
-		if movement.length()>7.0:
-			if -movement.dot(direction)>absf(movement.dot(direction.orthogonal()))*1.15:
-				gesture = "cue"
-				power = clampf(-movement.dot(direction)/CUE_TRAVEL,0.0,1.0)
-			else:
-				gesture = "aim"
-				var origin: Vector2 = sim.balls[0].pos
-				angle += (anchor-origin).angle_to(p-origin)*0.82
-	elif gesture == "cue":
-		power = clampf((anchor-p).dot(Vector2.from_angle(angle))/CUE_TRAVEL,0.0,1.0)
 	elif gesture == "aim":
 		var origin: Vector2 = sim.balls[0].pos
 		var before := previous-origin
@@ -395,7 +376,7 @@ func _end(id: int,p: Vector2,cancelled: bool) -> void:
 		return
 	if not cancelled:
 		_drag(id,p)
-		if (gesture == "power" or gesture == "cue") and power>0.012 and travelled>5.0:
+		if gesture == "power" and power>0.012 and travelled>5.0:
 			stroke_power = power
 			stroke_spin = spin
 			stroke_direction = Vector2.from_angle(angle)
