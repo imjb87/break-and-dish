@@ -123,12 +123,12 @@ func _initialize() -> void:
 	var symmetry_ok := true
 	for speed in [60.0,400.0,1000.0,2000.0]:
 		for incidence in [10.0,30.0,55.0,80.0]:
-			var v := Vector2(sin(deg_to_rad(incidence)),-cos(deg_to_rad(incidence)))*speed
+			var v: Vector2 = Vector2(sin(deg_to_rad(incidence)),-cos(deg_to_rad(incidence)))*speed
 			white.vel = v
 			white.roll = v
 			white.side = speed*0.3
 			Physics._rail_impulse(white,Vector2.DOWN,true)
-			var expected := white.vel.rotated(PI*0.75)
+			var expected: Vector2 = white.vel.rotated(PI*0.75)
 			white.vel = v.rotated(PI*0.75)
 			white.roll = white.vel
 			white.side = speed*0.3
