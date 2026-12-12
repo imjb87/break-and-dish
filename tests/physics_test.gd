@@ -38,6 +38,25 @@ func _initialize() -> void:
 		print("SPIN ",spin_y," after contact displacement ",displacement)
 		if contact_x==0.0 or displacement*spin_y>=0:
 			failures += 1
+	# Matched spin fixtures use the same geometry, power, selected tip offset and
+	# time after collision for both versions. No guessed Miniclip distances.
+	for tip in [-0.8,0.8]:
+		for separation in [90.0,250.0]:
+			var old := vertical_spin(false,tip,separation)
+			var improved := vertical_spin(true,tip,separation)
+			print("SPIN COMPARISON vertical tip=",tip," separation=",separation," old=",old," new=",improved)
+			if old*tip>=0.0 or improved*tip>=0.0 or absf(improved)<absf(old)*1.12:
+				failures += 1
+	for tip in [-0.8,0.8]:
+		var old := side_spin(false,tip)
+		var improved := side_spin(true,tip)
+		print("SPIN COMPARISON cushion tip=",tip," old lateral velocity=",old," new=",improved)
+		if old*improved<=0.0 or absf(improved)<absf(old)*1.20:
+			failures += 1
+	var centre_old := side_spin(false,0.0)
+	var centre_new := side_spin(true,0.0)
+	if absf(centre_old-centre_new)>0.0001 or absf(centre_new)>0.0001:
+		failures += 1
 	sim.rack()
 	sim.strike(Vector2.RIGHT,1.0)
 	for tick in range(2400):
@@ -50,3 +69,38 @@ func _initialize() -> void:
 	if failures>0:
 		push_error("Physics test failures: "+str(failures))
 	quit(1 if failures>0 else 0)
+
+func vertical_spin(enhanced: bool,tip: float,separation: float) -> float:
+	var sim := Physics.new()
+	sim.enhanced_spin = enhanced
+	sim.empty_table()
+	var white = sim.balls[0]
+	var object = sim.balls[1]
+	white.pos = Vector2(420.0,372.0)
+	white.previous_pos = white.pos
+	object.active = true
+	object.pos = white.pos+Vector2(separation,0.0)
+	object.previous_pos = object.pos
+	sim.strike(Vector2.RIGHT,0.65,Vector2(0.0,tip))
+	for tick in range(480):
+		sim.advance(Physics.STEP)
+		if sim.first_contact>=1:
+			var contact_x: float = white.pos.x
+			for step in range(96):
+				sim.advance(Physics.STEP)
+			return white.pos.x-contact_x
+	return 0.0
+
+func side_spin(enhanced: bool,tip: float) -> float:
+	var sim := Physics.new()
+	sim.enhanced_spin = enhanced
+	sim.empty_table()
+	var white = sim.balls[0]
+	white.pos = Vector2(470.0,372.0)
+	white.previous_pos = white.pos
+	sim.strike(Vector2.UP,0.55,Vector2(tip,0.0))
+	for tick in range(480):
+		sim.advance(Physics.STEP)
+		if sim.white_rail_hits>0:
+			return white.vel.x
+	return 0.0
