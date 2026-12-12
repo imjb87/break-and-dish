@@ -21,6 +21,21 @@ func _run() -> void:
 	# The cavity behind the cushion ends must not be wider than the mouth.
 	check(Physics.CORNER_OPENING*2.0<=Physics.CORNER_LONG[-1].distance_to(Physics.CORNER_SHORT[-1])+0.01,"corner cavity no wider than jaw-end chord")
 	check(Physics.MIDDLE_OPENING*2.0<=2.0*(Physics.CENTRE.x-Physics.MIDDLE_LEFT[-1].x)+0.01,"middle cavity no wider than jaw-end chord")
+	# A shot aimed through a jaw must collide before the broad capture gate
+	# can remove it from the slate. Exercise both mirror directions.
+	for index in [0,2,3,5]:
+		sim.empty_table()
+		var test_ball = sim.balls[1]
+		var pocket: Vector2 = sim.pockets[index]
+		var inward: Vector2 = Physics._pocket_inward(pocket)
+		var lateral := inward.orthogonal()
+		for side in [-1.0,1.0]:
+			var jaw_point := pocket+inward*Physics.CORNER_THROAT_JAW_DEPTH+lateral*Physics.CORNER_THROAT_HALF_WIDTH*side
+			var origin := jaw_point+inward*35.0
+			var hit := sim._jaw_hit(origin,-inward,70.0,test_ball.radius)
+			check(hit.z>=0.0 and hit.z<35.0,"swept corner jaw intercept %d side %.0f" % [index,side])
+			var clear := sim._jaw_hit(pocket+inward*42.0,-inward,42.0,test_ball.radius)
+			check(clear.z<0.0,"central throat stays open %d" % index)
 	# Direct approach through each mouth, at three different entry speeds.
 	for i in range(6):
 		for speed in [80.0,350.0,1100.0]:
@@ -231,7 +246,7 @@ func _run() -> void:
 	scene._drag(0,Vector2(260,280))
 	scene._end(0,Vector2(260,280),false)
 	check(scene.break_placement and scene.sim.balls[0].pos.distance_to(Vector2(260,280))<0.01,"break drag within baulk")
-	check(scene._hand_visible() and not scene._break_zone_visible() and not scene._white_pickup_visible(),"release restores idle hand and removes pickup visuals")
+	check(not scene._hand_visible() and not scene._break_zone_visible() and not scene._white_pickup_visible(),"moving white consumes hand hint and release removes pickup visuals")
 	scene._begin(0,scene.sim.balls[0].pos)
 	scene._drag(0,Vector2(700,280))
 	scene._end(0,Vector2(700,280),false)
@@ -310,13 +325,13 @@ func _run() -> void:
 	check(scene.return_sprites[0].visible and scene.return_progress[0]>=0.0 and scene.return_progress[0]<0.5,"delayed return starts rolling rather than appearing at destination")
 	for tick in range(120):
 		scene._process(1.0/60.0)
-	check(scene.return_progress[0]>=1.0 and scene.return_sprites[0].position.distance_to(Vector2(986.0-Physics.RADIUS,686.0))<0.01,"return completes at tray destination")
+	check(scene.return_progress[0]>=1.0 and scene.return_sprites[0].position.distance_to(Vector2(scene.RETURN_RECT.end.x-scene.RETURN_INSET-Physics.RADIUS,scene.RETURN_Y))<0.01,"return completes at tray destination")
 	# Exact right edge and tangent packing for mixed white/object ball sizes.
 	scene.sim.return_numbers.assign([1,0,9])
 	var first: Vector2 = scene._return_destination(0)
 	var second: Vector2 = scene._return_destination(1)
 	var third: Vector2 = scene._return_destination(2)
-	check(absf(first.x+Physics.RADIUS-986.0)<0.001,"first tray ball is flush with right inside edge")
+	check(absf(first.x+Physics.RADIUS-(scene.RETURN_RECT.end.x-scene.RETURN_INSET))<0.001,"first tray ball is flush with right inside edge")
 	check(absf(first.x-second.x-Physics.RADIUS-Physics.WHITE_RADIUS)<0.001 and absf(second.x-third.x-Physics.WHITE_RADIUS-Physics.RADIUS)<0.001,"tray balls pack tangent without gaps")
 	scene.queue_free()
 	print("ACCEPTANCE FAILURES ",failures)
