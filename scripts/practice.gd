@@ -646,7 +646,7 @@ func _sync_spheres() -> void:
 			var inward := Physics._pocket_inward(ball.drop_target)
 			var scale_px := apparent_radius+0.5
 			if absf(ball.drop_target.x-Physics.CENTRE.x)>=1.0:
-				material.set_shader_parameter("corner_throat",Vector4(Physics.CORNER_THROAT_HALF_WIDTH/scale_px,Physics.CORNER_THROAT_JAW_DEPTH/scale_px,Physics.CORNER_THROAT_CAP/scale_px,Physics.CORNER_THROAT_RECESS/ball.radius))
+				material.set_shader_parameter("corner_throat",Vector4(Physics.CORNER_RECESS_RADIUS/scale_px,Physics.CORNER_OPENING/scale_px,0.0,Physics.CORNER_THROAT_RECESS/ball.radius))
 			var mouth_width: float = Physics.SIDE_GATE+ball.radius if absf(ball.drop_target.x-Physics.CENTRE.x)<1.0 else Physics.CORNER_THROAT_HALF_WIDTH
 			# Only the above-slate portion of a ball still crossing the throat
 			# may extend beyond the circular aperture. Once the ball fits
