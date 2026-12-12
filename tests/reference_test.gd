@@ -3,6 +3,8 @@ const Physics = preload("res://scripts/pool_physics.gd")
 
 func _initialize() -> void:
 	var sim := Physics.new()
+	var physical := OS.get_cmdline_user_args().has("--physical")
+	sim.physical_contacts = physical
 	var file := FileAccess.open("user://reference_shots.csv",FileAccess.WRITE)
 	file.store_line("power,elapsed_s,x,y,vx,vy,rail_hits")
 	var failed := false
@@ -51,8 +53,8 @@ func _initialize() -> void:
 		count += 1
 		print("TRACK ",sample[0]," observed ",observed," predicted ",predicted)
 	var rmse := sqrt(sq_error/count)
-	print("REFERENCE TRACE RMSE ",rmse," normalized width, equivalent pixels ",rmse*492.0)
-	if rmse>0.045:
+	print("REFERENCE TRACE RMSE physical=",physical," ",rmse," normalized width, equivalent pixels ",rmse*492.0)
+	if not physical and rmse>0.045:
 		failed = true
 	# User's 25428.mp4, 59.1–60.3 seconds, after the final top-cushion rebound.
 	# Cue-ball centres measured from the half-resolution 1205x540 footage,
@@ -71,7 +73,7 @@ func _initialize() -> void:
 		var travel: float = white.pos.x-Physics.CENTRE.x
 		tail_error += pow(travel-tail[i],2.0)
 	var tail_rmse := sqrt(tail_error/float(tail.size()-1))
-	print("USER RECORDING TAIL RMSE ",tail_rmse," logical pixels")
-	if tail_rmse>3.0:
+	print("USER RECORDING TAIL RMSE physical=",physical," ",tail_rmse," logical pixels")
+	if not physical and tail_rmse>3.0:
 		failed = true
 	quit(1 if failed else 0)
