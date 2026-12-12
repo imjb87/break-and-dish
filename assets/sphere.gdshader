@@ -5,6 +5,8 @@ uniform int ball_kind = 0;
 uniform float ball_number = 0.0;
 uniform vec3 pocket_clip = vec3(0.0,0.0,-1.0);
 uniform float pocket_occlusion = 0.0;
+// Screen-space half plane of the opaque slate lip; disabled by default.
+uniform vec3 chute_clip = vec3(0.0,0.0,2.0);
 uniform vec3 axis_x = vec3(1.0,0.0,0.0);
 uniform vec3 axis_y = vec3(0.0,1.0,0.0);
 uniform vec3 axis_z = vec3(0.0,0.0,1.0);
@@ -81,5 +83,6 @@ void fragment(){
 		float visible=1.0-smoothstep(pocket_clip.z-0.035,pocket_clip.z+0.035,edge);
 		alpha*=mix(1.0,visible,pocket_occlusion);
 	}
+	alpha *= 1.0-smoothstep(chute_clip.z-0.025,chute_clip.z+0.025,dot(q,chute_clip.xy));
 	COLOR=vec4(color*tint.rgb,alpha);
 }
