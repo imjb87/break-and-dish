@@ -14,6 +14,10 @@ var image: Sprite2D
 var camera: Camera3D
 var world: Node3D
 var surface: ShaderMaterial
+var recess_surface: ShaderMaterial
+var contacts: Array[MeshInstance3D] = []
+const CONTACT_SHADER = preload("res://assets/contact_3d.gdshader")
+const WELL_SHADER = preload("res://assets/well_3d.gdshader")
 var balls: Array[MeshInstance3D] = []
 var wells: Array[MeshInstance3D] = []
 var cue: MeshInstance3D
@@ -26,6 +30,7 @@ func setup(sim,grain: Texture2D,cue_length: float) -> void:
 	view.size = Vector2i(1280,720)
 	view.own_world_3d = true
 	view.transparent_bg = true
+	view.msaa_3d = Viewport.MSAA_2X
 	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(view)
 	world = Node3D.new()
@@ -39,7 +44,7 @@ func setup(sim,grain: Texture2D,cue_length: float) -> void:
 	environment.environment.background_mode = Environment.BG_CLEAR_COLOR
 	environment.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.environment.ambient_light_color = Color(0.94,0.96,1.0)
-	environment.environment.ambient_light_energy = 0.65
+	environment.environment.ambient_light_energy = 0.72
 	world.add_child(environment)
 	camera = Camera3D.new()
 	world.add_child(camera)
@@ -52,12 +57,14 @@ func setup(sim,grain: Texture2D,cue_length: float) -> void:
 	key.position = Vector3(-0.52,3.5,-0.66)
 	key.look_at(Vector3.ZERO)
 	key.light_color = Color(1.0,0.97,0.91)
-	key.light_energy = 0.40
+	key.light_energy = 0.38
 	key.shadow_enabled = true
 	key.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	key.directional_shadow_max_distance = 5.0
 	key.shadow_bias = 0.025
-	key.shadow_normal_bias = 0.3
+	key.shadow_normal_bias = 0.45
+	key.shadow_blur = 1.4
+	key.shadow_opacity = 0.58
 	var fill := DirectionalLight3D.new()
 	world.add_child(fill)
 	fill.position = Vector3(1.1,2.3,-0.4)
@@ -69,9 +76,13 @@ func setup(sim,grain: Texture2D,cue_length: float) -> void:
 	surface.set_shader_parameter("artwork",TABLE_ART)
 	surface.set_shader_parameter("grain",grain)
 	surface.set_shader_parameter("pickup_art",PICKUP_ART)
+	surface.set_shader_parameter("middle_recess_offset",Physics.MIDDLE_RECESS_OFFSET)
+	surface.set_shader_parameter("middle_recess_radius",Physics.MIDDLE_RECESS_RADIUS)
+	recess_surface = surface.duplicate() as ShaderMaterial
+	recess_surface.set_shader_parameter("recessed_mesh",true)
 	var slab := PlaneMesh.new()
 	slab.size = Vector2(1280.0,720.0)*S
-	_mesh(slab,surface)
+	_mesh(slab,surface).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Closed raised profiles use the existing visible cushion polygon,
 	# not new collision coordinates. The 2D solver is untouched.
 	var top := PackedVector2Array([Vector2(175,113),Vector2(180,122),Vector2(186,128),Vector2(194,131),Vector2(204,132),Vector2(584,132),Vector2(594,131),Vector2(603,127),Vector2(611,120),Vector2(618,110),Vector2(175,110)])
@@ -80,11 +91,10 @@ func setup(sim,grain: Texture2D,cue_length: float) -> void:
 		for flip_y in [false,true]:
 			_cushion(top,flip_x,flip_y,false)
 		_cushion(left,flip_x,false,true)
-	var liner := StandardMaterial3D.new()
-	liner.albedo_color = Color("#050608")
-	liner.roughness = 0.93
-	liner.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var liner := ShaderMaterial.new()
+	liner.shader = WELL_SHADER
 	for pocket in sim.pockets:
+		_recess(pocket)
 		var cylinder := CylinderMesh.new()
 		cylinder.top_radius = Physics.pocket_opening(pocket)*S
 		cylinder.bottom_radius = cylinder.top_radius
@@ -95,17 +105,25 @@ func setup(sim,grain: Texture2D,cue_length: float) -> void:
 		cylinder.cap_bottom = true
 		var well := _mesh(cylinder,liner)
 		well.position = point(pocket,-Physics.POCKET_FLOOR_DEPTH*0.5)
+		well.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		wells.append(well)
 	var sphere := SphereMesh.new()
 	sphere.radius = 1.0
 	sphere.height = 2.0
-	sphere.radial_segments = 32
-	sphere.rings = 16
+	sphere.radial_segments = 48
+	sphere.rings = 24
+	var contact_plane := PlaneMesh.new()
+	contact_plane.size = Vector2(2.0,2.0)
+	var contact_material := ShaderMaterial.new()
+	contact_material.shader = CONTACT_SHADER
 	for i in range(16):
 		var material := ShaderMaterial.new()
 		material.shader = BALL_SHADER
 		material.set_shader_parameter("numbers",NUMBERS)
 		balls.append(_mesh(sphere,material))
+		var contact := _mesh(contact_plane,contact_material)
+		contact.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		contacts.append(contact)
 	var cue_material := ShaderMaterial.new()
 	cue_material.shader = CUE_SHADER
 	cue_material.set_shader_parameter("cue_art",CUE_ART)
@@ -130,7 +148,9 @@ func _cushion(source: PackedVector2Array,flip_x: bool,flip_y: bool,side: bool) -
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for index in indices:
-		st.set_normal(Vector3.UP)
+		var sx := (-1.0 if flip_x else 1.0)*8.0/19.0 if side else 0.0
+		var sz := (-1.0 if flip_y else 1.0)*8.0/22.0 if not side else 0.0
+		st.set_normal(Vector3(sx,1.0,sz).normalized())
 		st.add_vertex(top[index])
 	for i in range(top.size()):
 		var j := (i+1)%top.size()
@@ -142,7 +162,29 @@ func _cushion(source: PackedVector2Array,flip_x: bool,flip_y: bool,side: bool) -
 		for vertex in [a,b,d,a,d,c]:
 			st.set_normal(normal)
 			st.add_vertex(vertex)
-	_mesh(st.commit(),surface)
+	_mesh(st.commit(),surface).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func _recess(pocket: Vector2) -> void:
+	# Tessellate the annulus from the deep circular opening to the exact
+	# outer slate arc. Its heights follow the same support calculation.
+	var opening := Physics.pocket_opening(pocket)
+	var middle := absf(pocket.x-Physics.CENTRE.x)<1.0
+	var inward := Physics._pocket_inward(pocket)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(96):
+		for ring in range(4):
+			for v in [Vector2i(i,ring),Vector2i(i+1,ring),Vector2i(i+1,ring+1),Vector2i(i,ring),Vector2i(i+1,ring+1),Vector2i(i,ring+1)]:
+				var dir := Vector2.from_angle(TAU*float(v.x)/96.0)
+				var outer := Physics.CORNER_RECESS_RADIUS
+				if middle:
+					var dot_in := maxf(0.0,dir.dot(inward))
+					outer = maxf(opening,Physics.MIDDLE_RECESS_OFFSET*dot_in+sqrt(maxf(0.0,Physics.MIDDLE_RECESS_RADIUS*Physics.MIDDLE_RECESS_RADIUS-Physics.MIDDLE_RECESS_OFFSET*Physics.MIDDLE_RECESS_OFFSET*(1.0-dot_in*dot_in))))
+				var pos := pocket+dir*lerpf(opening,outer,float(v.y)/4.0)
+				var height := -Physics.slate_recess_depth(pos,pocket)
+				st.set_normal(Vector3.UP)
+				st.add_vertex(point(pos,height))
+	_mesh(st.commit(),recess_surface).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _cue_mesh(length_px: float) -> ArrayMesh:
 	# Profile derived from the same SVG dimensions including the rubber nub.
@@ -181,6 +223,12 @@ func sync(scene) -> void:
 		var ball = scene.sim.balls[i]
 		var mesh := balls[i]
 		mesh.visible = ball.active or ball.drop>0.0
+		var contact := contacts[i]
+		contact.visible = ball.active
+		if ball.active:
+			var r: float = ball.radius
+			contact.position = point(scene.sim.render_position(ball)+Vector2(r*0.19,r*0.27),0.12)
+			contact.scale = Vector3(r*1.48*S,1.0,r*1.36*S)
 		if not mesh.visible:
 			continue
 		var p: Vector2 = scene.sim.render_position(ball) if ball.active else ball.pos
@@ -203,4 +251,8 @@ func sync(scene) -> void:
 	surface.set_shader_parameter("pickup",scene._white_pickup_visible())
 	surface.set_shader_parameter("pickup_position",scene.sim.balls[0].pos)
 	surface.set_shader_parameter("pickup_radius",Physics.WHITE_RADIUS*5.5)
+	recess_surface.set_shader_parameter("break_wash",scene._break_zone_visible())
+	recess_surface.set_shader_parameter("pickup",scene._white_pickup_visible())
+	recess_surface.set_shader_parameter("pickup_position",scene.sim.balls[0].pos)
+	recess_surface.set_shader_parameter("pickup_radius",Physics.WHITE_RADIUS*5.5)
 	view.render_target_update_mode = SubViewport.UPDATE_ONCE
