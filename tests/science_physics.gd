@@ -233,13 +233,13 @@ func _initialize() -> void:
 	# All six pockets now have a single circular opening, with no
 	# lowered cloth or shallow annulus beyond the edge.
 	for i in range(6):
-		var pocket: Vector2 = sim.pockets[i]
-		var opening: float = Physics.pocket_opening(pocket)
-		check(absf(opening-(22.0 if i in [1,4] else 24.0))<0.001,"unchanged pocket aperture %d" % i)
+		var aperture_centre: Vector2 = sim.pockets[i]
+		var opening: float = Physics.pocket_opening(aperture_centre)
+		check(absf(opening-(22.0 if i in [1,4] else 24.0))<0.001,"unchanged aperture_centre aperture %d" % i)
 		for direction in range(16):
 			for offset in [0.01,1.0,4.0,7.0]:
-				var edge: Vector2 = pocket+Vector2.from_angle(TAU*float(direction)/16.0)*(opening+offset)
-				check(Physics.pocket_support_depth(edge,pocket,Physics.RADIUS)<0.0001,"solid cloth beyond pocket %d" % i)
+				var edge: Vector2 = aperture_centre+Vector2.from_angle(TAU*float(direction)/16.0)*(opening+offset)
+				check(Physics.pocket_support_depth(edge,aperture_centre,Physics.RADIUS)<0.0001,"solid cloth beyond aperture_centre %d" % i)
 	# Reproduce the low-speed approach at every real throat, rather than
 	# starting the drop already inside the well. Both ball sizes must
 	# stay supported while their centres are outside the aperture.
