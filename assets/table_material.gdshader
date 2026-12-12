@@ -30,5 +30,12 @@ void fragment(){
 	float rail=(1.0-step(141.0,p.x)*step(p.x,1139.0)*step(110.0,p.y)*step(p.y,634.0))*frame;
 	float laminate=rail*(1.0-smoothstep(0.03,0.075,chroma))*smoothstep(0.09,0.13,lum)*(1.0-smoothstep(0.23,0.31,lum));
 	c.rgb+=vec3(fine*0.022+fibre*0.009)*laminate;
+	// Dark moulded liner: a subtly warm-neutral polymer, separate from
+	// the cool metal casting and matte laminate. Fine non-directional grain,
+	// with none of the metallic streak or broad specular finish.
+	float pocket_dist=min(length(vec2(min(abs(p.x-145.0),abs(p.x-1135.0)),min(abs(p.y-117.0),abs(p.y-627.0)))),length(vec2(abs(p.x-640.0),min(abs(p.y-110.0),abs(p.y-634.0)))));
+	float polymer=(1.0-step(44.0,pocket_dist))*smoothstep(0.004,0.012,c.r-c.g)*smoothstep(0.006,0.014,c.b-c.r)*smoothstep(0.10,0.14,lum)*(1.0-smoothstep(0.27,0.32,lum));
+	float pebble=texture(grain,p/48.0).r-0.5;
+	c.rgb+=vec3(pebble*0.029+fine*0.008)*polymer;
 	COLOR=vec4(clamp(c.rgb,vec3(0.0),vec3(1.0)),c.a);
 }
