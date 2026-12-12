@@ -507,6 +507,17 @@ func _sphere(sprite: Sprite2D,p: Vector2,r: float,kind: int,number: int,rotation
 	material.set_shader_parameter("pocket_occlusion",0.0)
 	sprite.show()
 
+func _return_radius(number: int) -> float:
+	return Physics.WHITE_RADIUS if number==0 else Physics.RADIUS
+
+func _return_destination(index: int) -> Vector2:
+	# The 700px tray starts at 290, with a 4px bezel. Pack balls against
+	# the actual right inside edge, allowing for the smaller English white.
+	var x := 986.0
+	for i in range(index):
+		x -= 2.0*_return_radius(sim.return_numbers[i])
+	return Vector2(x-_return_radius(sim.return_numbers[index]),694.0)
+
 func _sync_spheres() -> void:
 	var index := 0
 	for ball in sim.balls:
@@ -534,13 +545,13 @@ func _sync_spheres() -> void:
 			sprite.hide()
 			continue
 		var t := return_progress[i]
-		var destination := Vector2(946.0-i*33.0,694.0)
-		var entrance := Vector2(328.0,694.0)
-		var ease := 1.0-pow(1.0-t,1.7)
-		var location := entrance.lerp(destination,ease)
 		var number: int = sim.return_numbers[i]
 		var kind := Physics.Kind.WHITE if number==0 else (Physics.Kind.BLACK if number==8 else (Physics.Kind.RED if number<8 else Physics.Kind.YELLOW))
-		var radius := Physics.WHITE_RADIUS if number==0 else Physics.RADIUS
+		var radius := _return_radius(number)
+		var destination := _return_destination(i)
+		var entrance := Vector2(294.0+radius,694.0)
+		var ease := 1.0-pow(1.0-t,1.7)
+		var location := entrance.lerp(destination,ease)
 		_sphere(sprite,location,radius,kind,number,Basis(Vector3.UP,(location.x-entrance.x)/radius))
 	for sprite in palette_sprites:
 		sprite.hide()
