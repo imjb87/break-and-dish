@@ -3,7 +3,6 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 uniform sampler2D artwork : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 uniform sampler2D pickup_art : source_color, filter_linear, repeat_disable;
-uniform bool recessed_mesh=false;
 uniform bool break_wash=false;
 uniform bool pickup=false;
 uniform vec2 pickup_position=vec2(0.0);
@@ -20,10 +19,6 @@ void fragment(){
 	float corners=length(vec2(min(abs(p.x-145.0),abs(p.x-1135.0)),min(abs(p.y-117.0),abs(p.y-627.0))));
 	float middles=length(vec2(abs(p.x-640.0),min(abs(p.y-110.0),abs(p.y-634.0))));
 	if(corners<24.0 || middles<22.0) discard;
-	// The shallow annulus is rendered by real recessed geometry, not by
-	// a dark decal across the bed. Only the slab has its annulus removed.
-	bool recess=corners<30.265492;
-	if(!recessed_mesh && recess) discard;
 	float pigment=smoothstep(0.10,0.22,min(c.g,c.b)-c.r);
 	float inside=step(141.0,p.x)*step(p.x,1139.0)*step(110.0,p.y)*step(p.y,634.0);
 	float fine=texture(grain,p/128.0).r-0.5;
