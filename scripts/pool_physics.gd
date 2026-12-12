@@ -81,8 +81,6 @@ const CORNER_OPENING := 24.0
 # Slate-level corner throat follows the unchanged cushion endpoints.
 const CORNER_THROAT_HALF_WIDTH := 34.0/sqrt(2.0)
 const CORNER_THROAT_JAW_DEPTH := 26.0/sqrt(2.0)
-const CORNER_RECESS_RADIUS := sqrt(30.0*30.0+4.0*4.0)
-const CORNER_THROAT_RECESS := 3.0
 # Middle pocket has no external slate recess; the circular opening is the edge.
 const MIDDLE_OPENING := 22.0
 
@@ -750,22 +748,10 @@ func _capture(ball: Ball) -> void:
 static func pocket_opening(pocket: Vector2) -> float:
 	return MIDDLE_OPENING if absf(pocket.x-CENTRE.x)<1.0 else CORNER_OPENING
 
-static func corner_throat_recess(p: Vector2,pocket: Vector2) -> float:
-	if absf(pocket.x-CENTRE.x)<1.0:
-		return 0.0
-	# Concentric slate recess: both jaw tips lie on this exact circle.
-	var distance := p.distance_to(pocket)
-	return CORNER_THROAT_RECESS*(1.0-smoothstep(CORNER_OPENING,CORNER_RECESS_RADIUS,distance))
-
-static func slate_recess_depth(p: Vector2,pocket: Vector2) -> float:
-	if absf(pocket.x-CENTRE.x)>=1.0:
-		return corner_throat_recess(p,pocket)
-	return 0.0
-
 static func pocket_support_depth(p: Vector2,pocket: Vector2,radius: float) -> float:
 	var gap := clampf(pocket_opening(pocket)-p.distance_to(pocket),0.0,radius)
 	var lip := radius-sqrt(maxf(0.0,radius*radius-gap*gap))
-	return minf(radius,lip+slate_recess_depth(p,pocket)*(1.0-gap/radius))
+	return lip
 
 static func pocket_centre_limit(ball: Ball) -> float:
 	# The full sphere must fit inside the drawn pocket boundary, not 65% of it.
