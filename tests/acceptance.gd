@@ -115,6 +115,38 @@ func _run() -> void:
 		sim.strike(Vector2.LEFT,0.65)
 		settle(sim)
 		check(sim.balls[0].active and sim.white_rail_hits>0 and sim.escaped.is_empty(),"solid cushion %.0f" % y)
+	# A white moving parallel to the rail must not be captured by the middle mouth.
+	for top in [true,false]:
+		for direction in [-1.0,1.0]:
+			sim.empty_table()
+			var white = sim.balls[0]
+			var y := Physics.TOP+Physics.WHITE_RADIUS+0.15 if top else Physics.BOTTOM-Physics.WHITE_RADIUS-0.15
+			white.pos = Vector2(640.0-direction*110.0,y)
+			white.previous_pos = white.pos
+			white.vel = Vector2(direction*350.0,0.0)
+			white.roll = white.vel
+			for tick in range(240):
+				sim.advance(Physics.STEP)
+			check(white.active and sim.escaped.is_empty(),"parallel white survives middle jaw top=%s direction=%.0f" % [top,direction])
+	# Shorten the low-speed tail, keeping the ball moving continuously until stop.
+	sim.empty_table()
+	var slow = sim.balls[0]
+	slow.pos = Physics.CENTRE
+	slow.previous_pos = slow.pos
+	slow.vel = Vector2(45.0,0.0)
+	slow.roll = slow.vel
+	settle(sim)
+	check(sim.shot_time<2.8 and sim.shot_distance>20.0,"low-speed settle within 2.8 seconds without abrupt freeze")
+	# A central approach still pots the smaller cue ball through each middle mouth.
+	for top in [true,false]:
+		sim.empty_table()
+		var white = sim.balls[0]
+		white.pos = Vector2(640.0,Physics.TOP+90.0 if top else Physics.BOTTOM-90.0)
+		white.previous_pos = white.pos
+		white.vel = Vector2(0.0,-350.0 if top else 350.0)
+		white.roll = white.vel
+		settle(sim)
+		check(not white.active and sim.potted.has(Physics.Kind.WHITE) and sim.escaped.is_empty(),"central white scratch top=%s" % top)
 	# Test actual scene gesture entry points, rather than only the physics class.
 	var scene = load("res://scenes/practice.tscn").instantiate()
 	root.add_child(scene)
@@ -167,6 +199,37 @@ func _run() -> void:
 	scene._begin(0,Vector2(700,260))
 	scene._end(0,Vector2(700,260),false)
 	check(not scene.placing and scene.sim.balls[0].pos.distance_to(Vector2(700,260))<0.01,"creator white setup places cue ball")
+	# Rack starts in baulk; drag directly on white, clamp at baulk, preserve hand until shot.
+	scene.drill = false
+	scene._reset()
+	var start_white: Vector2 = scene.sim.balls[0].pos
+	scene._begin(0,start_white)
+	scene._drag(0,Vector2(260,280))
+	scene._end(0,Vector2(260,280),false)
+	check(scene.break_placement and scene.sim.balls[0].pos.distance_to(Vector2(260,280))<0.01,"break drag within baulk")
+	scene._begin(0,scene.sim.balls[0].pos)
+	scene._drag(0,Vector2(700,280))
+	scene._end(0,Vector2(700,280),false)
+	check(scene.sim.balls[0].pos.x<=Physics.BAULK and scene.break_placement,"break drag clamps to baulk line")
+	# Simulate a scratch after the drop completes, then verify repeatable ball-in-hand.
+	scene.sim.empty_table()
+	scene.sim.balls[0].active = false
+	scene._process(0.016)
+	check(scene.ball_in_hand and not scene.break_placement and scene.sim.balls[0].active and scene.sim.balls[0].pos.distance_to(Vector2(Physics.BAULK,Physics.CENTRE.y))<0.01,"scratch restores white to baulk")
+	scene._begin(0,scene.sim.balls[0].pos)
+	scene._drag(0,Vector2(700,260))
+	scene._end(0,Vector2(700,260),false)
+	check(scene.ball_in_hand and scene.sim.balls[0].pos.distance_to(Vector2(700,260))<0.01,"scratch drag anywhere")
+	scene._begin(0,scene.sim.balls[0].pos)
+	scene._drag(0,Vector2(780,300))
+	scene._end(0,Vector2(780,300),false)
+	check(scene.ball_in_hand and scene.sim.balls[0].pos.distance_to(Vector2(780,300))<0.01,"ball in hand persists across repeated placements")
+	scene._begin(0,Vector2(x,194))
+	scene._drag(0,Vector2(x,276))
+	scene._end(0,Vector2(x,276),false)
+	scene._process(0.08)
+	check(not scene.ball_in_hand and not scene.break_placement and scene.sim.moving(),"shooting consumes placement")
+	check(scene.cue_layer.z_index>scene.ball_sprites[0].z_index,"cue renders over balls")
 	scene.queue_free()
 	print("ACCEPTANCE FAILURES ",failures)
 	quit(1 if failures else 0)
