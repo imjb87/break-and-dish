@@ -84,9 +84,11 @@ var editor_mode := true
 var palette_yellow := false
 var selected_number := -1
 var palette_sprites: Array[Sprite2D] = []
+var cloth_grain: ImageTexture
 
 func _ready() -> void:
 	font = ThemeDB.fallback_font
+	_make_cloth_grain()
 	for i in range(16):
 		ball_sprites.append(_make_sphere())
 	for i in range(15):
@@ -496,8 +498,27 @@ func _ball_shadow(p: Vector2,r: float,opacity: float) -> void:
 	var size := Vector2.ONE*r*2.0
 	draw_texture_rect(BALL_SHADOW,Rect2(p-size*0.61+Vector2(r*0.17,r*0.24),size*1.22),false,Color(1,1,1,opacity))
 
+func _make_cloth_grain() -> void:
+	# Static grain generated once; unlike SVG patterns this is actually visible in the renderer.
+	var image := Image.create(128,128,false,Image.FORMAT_RGBA8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4185
+	for y in range(128):
+		for x in range(128):
+			var v := rng.randf_range(-1.0,1.0)
+			var a := absf(v)*0.19
+			image.set_pixel(x,y,Color(0.71,0.94,0.94,a) if v>0.0 else Color(0.0,0.13,0.19,a))
+	cloth_grain = ImageTexture.create_from_image(image)
+	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+
 func _table() -> void:
 	draw_texture_rect(TABLE_TEXTURE,Rect2(0,0,1280,720),false)
+	# Use non-overlapping regions so the grain never covers the pocket wells.
+	draw_texture_rect(cloth_grain,Rect2(160,166,960,412),true)
+	draw_texture_rect(cloth_grain,Rect2(194,132,419,34),true)
+	draw_texture_rect(cloth_grain,Rect2(667,132,419,34),true)
+	draw_texture_rect(cloth_grain,Rect2(194,578,419,34),true)
+	draw_texture_rect(cloth_grain,Rect2(667,578,419,34),true)
 
 func _ball(p: Vector2,r: float,kind: int,rotation: Basis=Basis.IDENTITY,opacity: float=1.0) -> void:
 	var size := Vector2.ONE*r*2.0
@@ -547,7 +568,7 @@ func _draw_spin_layer() -> void:
 func _aim() -> void:
 	var origin: Vector2 = sim.balls[0].pos
 	var dir := Vector2.from_angle(angle)
-	var tip := origin-dir*(Physics.WHITE_RADIUS+(6.0 if stroke_left<=0.0 else 0.0)+power*75.0)
+	var tip := origin-dir*(Physics.WHITE_RADIUS+(6.0 if stroke_left<=0.0 else 0.0)+power*240.0)
 	draw_set_transform(tip,angle,Vector2.ONE)
 	draw_texture_rect(CUE_TEXTURE,Rect2(-CUE_LENGTH,-10,CUE_LENGTH,20),false)
 	draw_set_transform(Vector2.ZERO)
@@ -576,8 +597,10 @@ func _draw_guide() -> void:
 func _guide_line(a: Vector2,b: Vector2) -> void:
 	if a.distance_squared_to(b)<1.0:
 		return
-	guide_layer.draw_line(a,b,Color("#111b22"),4.4,true)
-	guide_layer.draw_line(a,b,Color(1,1,1,0.98),2.4,true)
+	guide_layer.draw_line(a,b,Color("#111b22"),5.2,true)
+	guide_layer.draw_circle(b,2.6,Color("#111b22"),true,-1,true)
+	guide_layer.draw_line(a,b,Color(1,1,1,0.98),2.8,true)
+	guide_layer.draw_circle(b,1.4,Color(1,1,1,0.98),true,-1,true)
 
 func _center_label(p: Vector2,s: String,size: int,color: Color=TEXT) -> void:
 	var w := font.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x
@@ -607,8 +630,13 @@ func _hud() -> void:
 	for i in range(3):
 		var y := menu.position.y+15.0+i*12.0
 		draw_line(Vector2(menu.position.x+13.0,y),Vector2(menu.end.x-13.0,y),Color.WHITE,3,true)
-	draw_texture_rect(SPIN_TEXTURE,Rect2(_spin_rect().get_center()-Vector2.ONE*23.0,Vector2.ONE*46.0),false)
-	draw_arc(_spin_rect().get_center()+spin*22,4.5,0,TAU,24,Color("#dd2638"),2.4,true)
+	var spin_centre := _spin_rect().get_center()
+	if editor_mode:
+		draw_circle(spin_centre+Vector2(0,2),34,Color("#090d16"),true,-1,true)
+		draw_circle(spin_centre,32,Color("#8c8996"),true,-1,true)
+		draw_circle(spin_centre,30,Color("#252630"),true,-1,true)
+	draw_texture_rect(SPIN_TEXTURE,Rect2(spin_centre-Vector2.ONE*27.0,Vector2.ONE*54.0),false)
+	draw_arc(_spin_rect().get_center()+spin*26,4.5,0,TAU,24,Color("#dd2638"),2.4,true)
 	# The static shell and controls are textured once; only moving parts are drawn here.
 	for i in range(48):
 		var y := 176.0+fposmod(i*8.125+wheel_offset,390.0)
