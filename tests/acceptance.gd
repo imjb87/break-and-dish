@@ -18,6 +18,9 @@ func settle(sim: Physics) -> void:
 
 func _run() -> void:
 	var sim := Physics.new()
+	# The cavity behind the cushion ends must not be wider than the mouth.
+	check(Physics.CORNER_OPENING*2.0<=Physics.CORNER_LONG[-1].distance_to(Physics.CORNER_SHORT[-1])+0.01,"corner cavity no wider than jaw-end chord")
+	check(Physics.MIDDLE_OPENING*2.0<=2.0*(Physics.CENTRE.x-Physics.MIDDLE_LEFT[-1].x)+0.01,"middle cavity no wider than jaw-end chord")
 	# Direct approach through each mouth, at three different entry speeds.
 	for i in range(6):
 		for speed in [80.0,350.0,1100.0]:
@@ -220,11 +223,15 @@ func _run() -> void:
 	# Rack starts in baulk; drag directly on white, clamp at baulk, preserve hand until shot.
 	scene.drill = false
 	scene._reset()
+	check(scene._hand_visible() and scene._break_zone_visible(),"idle break displays hand and legal placement area")
+	check(absf(scene._break_zone().end.x-Physics.BAULK)<0.001,"break highlight ends on the legal baulk limit")
 	var start_white: Vector2 = scene.sim.balls[0].pos
 	scene._begin(0,start_white)
+	check(not scene._hand_visible() and scene._break_zone_visible(),"drag hides hand but retains break placement highlight")
 	scene._drag(0,Vector2(260,280))
 	scene._end(0,Vector2(260,280),false)
 	check(scene.break_placement and scene.sim.balls[0].pos.distance_to(Vector2(260,280))<0.01,"break drag within baulk")
+	check(scene._hand_visible(),"hand reappears after releasing white")
 	scene._begin(0,scene.sim.balls[0].pos)
 	scene._drag(0,Vector2(700,280))
 	scene._end(0,Vector2(700,280),false)
@@ -249,6 +256,7 @@ func _run() -> void:
 			saw_arrived = saw_arrived or scene.return_progress[0]>=1.0
 	check(saw_rolling and saw_arrived,"white rolls through tray and arrives before respot")
 	check(scene.sim.return_numbers.is_empty() and scene.return_progress.is_empty() and not scene.return_sprites[0].visible,"white disappears from tray on respot")
+	check(scene._hand_visible() and not scene._break_zone_visible(),"scratch displays hand without break-only highlight")
 	check(scene.ball_in_hand and not scene.break_placement and scene.sim.balls[0].active and scene.sim.balls[0].pos.distance_to(Vector2(Physics.BAULK,Physics.CENTRE.y))<0.01,"scratch restores white to baulk")
 	scene._begin(0,scene.sim.balls[0].pos)
 	scene._drag(0,Vector2(700,260))
