@@ -68,7 +68,7 @@ const SLIDING_TANGENT_ROLL_RETENTION := 0.60
 const CAPTURE := 18.0
 const CORNER_CAPTURE := 24.0
 const CORNER_GATE := 30.5
-const SIDE_GATE := 12.0
+const SIDE_GATE := 15.0
 
 enum Kind { WHITE, RED, YELLOW, BLACK }
 
@@ -109,8 +109,8 @@ class Ball extends RefCounted:
 
 var balls: Array[Ball] = []
 var pockets := PackedVector2Array([
-	Vector2(145, 117), Vector2(640, 115), Vector2(1135, 117),
-	Vector2(145, 627), Vector2(640, 629), Vector2(1135, 627)])
+	Vector2(145, 117), Vector2(640, 110), Vector2(1135, 117),
+	Vector2(145, 627), Vector2(640, 634), Vector2(1135, 627)])
 var rails: Array[PackedVector2Array] = []
 var accumulator := 0.0
 var first_contact := -1
@@ -135,21 +135,39 @@ var pocketed_numbers: Array[int] = []
 # Presentation queue includes the white (number zero), unlike the scoring history.
 var return_numbers: Array[int] = []
 
+# Iron Man plan: rounded UK pocket shoulders, sampled in logical pixels.
+# These same vertices define the visible cushion noses in assets/table.svg.
+const CORNER_LONG := [Vector2(204,132),Vector2(194,131),Vector2(186,128),Vector2(180,122),Vector2(175,113)]
+const CORNER_SHORT := [Vector2(160,176),Vector2(159,166),Vector2(156,158),Vector2(150,152),Vector2(141,147)]
+const MIDDLE_LEFT := [Vector2(584,132),Vector2(594,131),Vector2(603,127),Vector2(611,120),Vector2(618,110)]
+
 func _init() -> void:
-	for y in [TOP, BOTTOM]:
-		var out: float = -1.0 if y == TOP else 1.0
-		_rail(Vector2(194,y), Vector2(613,y))
-		_rail(Vector2(667,y), Vector2(1086,y))
-		_rail(Vector2(194,y), Vector2(175,y+out*19))
-		_rail(Vector2(613,y), Vector2(622,y+out*19))
-		_rail(Vector2(667,y), Vector2(658,y+out*19))
-		_rail(Vector2(1086,y), Vector2(1105,y+out*19))
-	for x in [LEFT, RIGHT]:
-		var out: float = -1.0 if x == LEFT else 1.0
-		_rail(Vector2(x,166), Vector2(x,578))
-		_rail(Vector2(x,166), Vector2(x+out*19,147))
-		_rail(Vector2(x,578), Vector2(x+out*19,597))
+	for bottom in [false,true]:
+		var y := BOTTOM if bottom else TOP
+		_rail(Vector2(204,y),Vector2(584,y))
+		_rail(Vector2(696,y),Vector2(1076,y))
+		_add_shoulder(CORNER_LONG,false,bottom)
+		_add_shoulder(CORNER_LONG,true,bottom)
+		_add_shoulder(MIDDLE_LEFT,false,bottom)
+		_add_shoulder(MIDDLE_LEFT,true,bottom)
+	for right in [false,true]:
+		var x := RIGHT if right else LEFT
+		_rail(Vector2(x,176),Vector2(x,568))
+		_add_shoulder(CORNER_SHORT,right,false)
+		_add_shoulder(CORNER_SHORT,right,true)
 	rack()
+
+func _add_shoulder(points: Array,mirror_x: bool,mirror_y: bool) -> void:
+	for i in range(points.size()-1):
+		var a: Vector2 = points[i]
+		var b: Vector2 = points[i+1]
+		if mirror_x:
+			a.x = 2.0*CENTRE.x-a.x
+			b.x = 2.0*CENTRE.x-b.x
+		if mirror_y:
+			a.y = 2.0*CENTRE.y-a.y
+			b.y = 2.0*CENTRE.y-b.y
+		_rail(a,b)
 
 func _rail(a: Vector2, b: Vector2) -> void:
 	rails.append(PackedVector2Array([a,b]))
@@ -552,7 +570,7 @@ func _capture(ball: Ball) -> void:
 		escaped.append(ball.kind)
 
 static func pocket_opening(pocket: Vector2) -> float:
-	return 25.0 if absf(pocket.x-CENTRE.x)<1.0 else 31.4
+	return 29.0 if absf(pocket.x-CENTRE.x)<1.0 else 31.4
 
 static func pocket_centre_limit(ball: Ball) -> float:
 	# The full sphere must fit inside the drawn pocket boundary, not 65% of it.
