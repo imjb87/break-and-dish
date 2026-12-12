@@ -534,17 +534,20 @@ func _sync_spheres() -> void:
 		elif ball.drop>0.0:
 			# Render depth, not an easing timer. A top-down camera sees
 			# only a modest size change as the ball falls into the liner.
-			var depth: float = ball.drop_depth
+			var depth: float = maxf(0.0,ball.drop_depth)
 			var apparent_radius: float = ball.radius*720.0/(720.0+depth)
-			var hidden := smoothstep(2.5*ball.radius,Physics.DROP_DEPTH,depth)
+			var hidden := smoothstep(Physics.POCKET_FLOOR_DEPTH,Physics.DROP_DEPTH,depth) if ball.drop_stage==2 else 0.0
 			_sphere(sprite,ball.pos,apparent_radius,ball.kind,ball.number,ball.orientation,1.0-hidden)
-			var light := lerpf(1.0,0.12,smoothstep(0.0,2.5*ball.radius,depth))
+			# Remain visible on the liner floor, then disappear into the chute.
+			var light := lerpf(1.0,0.42,smoothstep(0.0,Physics.POCKET_FLOOR_DEPTH,depth))
+			if ball.drop_stage==2:
+				light *= lerpf(1.0,0.25,hidden)
 			sprite.modulate = Color(light,light,light,sprite.modulate.a)
 			var material := sprite.material as ShaderMaterial
 			var clip_offset: Vector2 = (ball.pos-ball.drop_target)/(apparent_radius+0.5)
 			var opening_radius := Physics.pocket_opening(ball.drop_target)
 			material.set_shader_parameter("pocket_clip",Vector3(clip_offset.x,clip_offset.y,opening_radius/(apparent_radius+0.5)))
-			material.set_shader_parameter("pocket_occlusion",smoothstep(0.0,ball.radius*2.0,depth))
+			material.set_shader_parameter("pocket_occlusion",smoothstep(0.0,ball.radius,depth))
 		else:
 			sprite.hide()
 		index += 1
