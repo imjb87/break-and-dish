@@ -3,6 +3,8 @@ render_mode diffuse_burley, specular_schlick_ggx;
 uniform sampler2D numbers : filter_linear, repeat_disable;
 uniform int ball_kind = 0;
 uniform float ball_number = 0.0;
+uniform float pocket_depth = 0.0;
+uniform float pocket_floor_depth = 24.82;
 uniform vec3 axis_x = vec3(1.0,0.0,0.0);
 uniform vec3 axis_y = vec3(0.0,1.0,0.0);
 uniform vec3 axis_z = vec3(0.0,0.0,1.0);
@@ -58,10 +60,16 @@ void fragment(){
 
 	// Clear resin has more body contrast toward the silhouette.
 	float body=0.62+0.30*smoothstep(0.0,0.93,max(0.0,n.z));
-	ALBEDO=base*body;
+	// The overhead source is occluded by the pocket walls as the sphere
+	// descends. Attenuate ambient/body lighting and the fixed reflections
+	// together, with no alpha fade or artificial change to the radius.
+	float depth_fraction=clamp(pocket_depth/pocket_floor_depth,0.0,2.0);
+	float cavity=1.0-0.68*smoothstep(0.0,1.20,depth_fraction);
+	float sky=1.0-0.94*smoothstep(0.0,1.30,depth_fraction);
+	ALBEDO=base*body*cavity;
 	ROUGHNESS=0.19;
 	METALLIC=0.0;
-	SPECULAR=0.36;
+	SPECULAR=0.36*sky;
 	// Fixed overhead strip reflection; the direct illumination and shadows
 	// are calculated by the 3D renderer, rather than painted on the sphere.
 	vec3 ray=reflect(vec3(0.0,0.0,-1.0),n);
@@ -70,5 +78,5 @@ void fragment(){
 	float light=(1.0-smoothstep(0.01,0.08,length(box)))*smoothstep(0.35,0.65,ray.z);
 	float fill=exp(-dot((ray.xy-vec2(0.42,-0.28))*vec2(5.0,14.0),(ray.xy-vec2(0.42,-0.28))*vec2(5.0,14.0)))*max(0.0,ray.z);
 	float rim=pow(1.0-max(0.0,n.z),3.0);
-	EMISSION=vec3(0.88,0.86,0.82)*(light*0.40+fill*0.12)+vec3(0.012,0.056,0.063)*rim;
+	EMISSION=(vec3(0.88,0.86,0.82)*(light*0.40+fill*0.12)+vec3(0.012,0.056,0.063)*rim)*sky;
 }
