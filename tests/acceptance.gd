@@ -236,7 +236,7 @@ func _run() -> void:
 	scratched.previous_pos = scratched.pos
 	scene.sim._pot(scratched,scene.sim.pockets[1])
 	scene._process(0.016)
-	check(scene.sim.return_numbers==[0] and scene.sim.pocketed_numbers.is_empty(),"white queues for return but never enters object-ball scoring history")
+	check(scene.sim.return_numbers.is_empty() and scene.sim.pocketed_numbers.is_empty(),"white is not queued until its pocket descent completes")
 	check(not scene.return_sprites[0].visible and not scratched.active,"white starts beneath pocket before return")
 	var saw_rolling := false
 	var saw_arrived := false
@@ -275,12 +275,20 @@ func _run() -> void:
 	scene._process(0.10)
 	check(falling.drop>0.0 and scene.ball_sprites[1].visible and scene.ball_sprites[1].modulate.a>0.9,"ball remains visible during pocket entry")
 	check(not scene.return_sprites[0].visible,"return hidden during drop")
-	for tick in range(30):
+	var floor_visible := false
+	for tick in range(180):
 		scene._process(1.0/60.0)
-	check(not scene.ball_sprites[1].visible and not scene.return_sprites[0].visible,"ball descends before return starts")
-	for tick in range(42):
+		if falling.drop_stage==1:
+			floor_visible = floor_visible or scene.ball_sprites[1].visible
+		if falling.drop<=0.0:
+			break
+	check(floor_visible,"ball remains visible while bouncing and rolling inside pocket")
+	check(not scene.ball_sprites[1].visible and not scene.return_sprites[0].visible and scene.sim.return_numbers==[falling.number],"ball enters chute before return starts")
+	for tick in range(120):
 		scene._process(1.0/60.0)
-	check(scene.return_sprites[0].visible and scene.return_progress[0]>0.0 and scene.return_progress[0]<0.5,"delayed return starts rolling rather than appearing at destination")
+		if scene.return_sprites[0].visible:
+			break
+	check(scene.return_sprites[0].visible and scene.return_progress[0]>=0.0 and scene.return_progress[0]<0.5,"delayed return starts rolling rather than appearing at destination")
 	for tick in range(120):
 		scene._process(1.0/60.0)
 	check(scene.return_progress[0]>=1.0 and scene.return_sprites[0].position.distance_to(Vector2(986.0-Physics.RADIUS,694.0))<0.01,"return completes at tray destination")
