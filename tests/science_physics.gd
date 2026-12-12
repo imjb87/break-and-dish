@@ -229,18 +229,17 @@ func _initialize() -> void:
 	var corner_inward: Vector2 = Physics._pocket_inward(corner_centre)
 	var jaw_a: Vector2 = Physics.CORNER_LONG[-1]-corner_centre
 	var jaw_b: Vector2 = Physics.CORNER_SHORT[-1]-corner_centre
-	check(absf(jaw_a.dot(corner_inward)-Physics.CORNER_THROAT_JAW_DEPTH)<0.001 and absf(jaw_b.dot(corner_inward)-Physics.CORNER_THROAT_JAW_DEPTH)<0.001 and absf(absf(jaw_a.dot(corner_inward.orthogonal()))-Physics.CORNER_THROAT_HALF_WIDTH)<0.001,"corner slate recess meets actual jaw tips")
-	check(absf(jaw_a.length()-Physics.CORNER_RECESS_RADIUS)<0.001 and absf(jaw_b.length()-Physics.CORNER_RECESS_RADIUS)<0.001,"both jaw tips lie on the circular slate recess")
-	check(Physics.corner_throat_recess(corner_centre+corner_inward*27.0,corner_centre)>0.0 and Physics.corner_throat_recess(corner_centre+corner_inward*31.0,corner_centre)==0.0 and absf(Physics.corner_throat_recess(corner_centre+corner_inward*27.0,corner_centre)-Physics.corner_throat_recess(corner_centre+corner_inward.orthogonal()*27.0,corner_centre))<0.001,"corner recess is circular with bounded shallow extent")
-	# Both middle openings meet the jaws directly; cloth outside the
-	# opening must remain fully supported with no shallow extension.
-	for i in [1,4]:
-		var mid: Vector2 = sim.pockets[i]
-		var inward: Vector2 = Physics._pocket_inward(mid)
-		check(absf(Physics.pocket_opening(mid)-22.0)<0.001,"middle opening remains unchanged")
-		for offset in [0.0,0.01,1.0,4.0]:
-			var edge: Vector2 = mid+inward*(Physics.MIDDLE_OPENING+offset)
-			check(Physics.slate_recess_depth(edge,mid)==0.0 and Physics.pocket_support_depth(edge,mid,Physics.RADIUS)<0.0001,"no middle recess or support loss beyond opening")
+	check(absf(jaw_a.dot(corner_inward)-Physics.CORNER_THROAT_JAW_DEPTH)<0.001 and absf(jaw_b.dot(corner_inward)-Physics.CORNER_THROAT_JAW_DEPTH)<0.001 and absf(absf(jaw_a.dot(corner_inward.orthogonal()))-Physics.CORNER_THROAT_HALF_WIDTH)<0.001,"corner jaw coordinates remain unchanged")
+	# All six pockets now have a single circular opening, with no
+	# lowered cloth or shallow annulus beyond the edge.
+	for i in range(6):
+		var pocket: Vector2 = sim.pockets[i]
+		var opening: float = Physics.pocket_opening(pocket)
+		check(absf(opening-(22.0 if i in [1,4] else 24.0))<0.001,"unchanged pocket aperture %d" % i)
+		for direction in range(16):
+			for offset in [0.01,1.0,4.0,7.0]:
+				var edge: Vector2 = pocket+Vector2.from_angle(TAU*float(direction)/16.0)*(opening+offset)
+				check(Physics.pocket_support_depth(edge,pocket,Physics.RADIUS)<0.0001,"solid cloth beyond pocket %d" % i)
 	# Reproduce the low-speed approach at every real throat, rather than
 	# starting the drop already inside the well. Both ball sizes must
 	# stay supported while their centres are outside the aperture.
