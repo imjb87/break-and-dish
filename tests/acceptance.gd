@@ -157,6 +157,13 @@ func _run() -> void:
 	scene._begin(0,Vector2(x,330))
 	scene._end(0,Vector2(x,330),false)
 	check(scene.stroke_left==0.0,"power track tap does not fire")
+	var track_height: float = scene.POWER_BOTTOM-scene.POWER_TOP
+	var shaft: Rect2 = scene._power_cue_source(track_height)
+	check(shaft.position==Vector2.ZERO and shaft.size.x==scene.POWER_CUE.get_width() and absf(shaft.size.y-float(scene.POWER_CUE.get_height())*228.0/390.0)<0.001,"power cue at rest excludes the butt and splice")
+	for pull in [0.1,0.5,1.0]:
+		var visible: float = track_height-scene.POWER_TRAVEL*pull
+		var cropped: Rect2 = scene._power_cue_source(visible)
+		check(cropped.position==Vector2.ZERO and absf(cropped.size.y-shaft.size.y*visible/track_height)<0.001,"power cue clips shaft without changing its scale at %.0f%% pull" % (pull*100.0))
 	for power in [0.1,0.25,0.5,0.75,1.0]:
 		scene._reset()
 		var start := Vector2(x,194)
