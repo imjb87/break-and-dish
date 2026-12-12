@@ -1,0 +1,129 @@
+extends SceneTree
+const Physics = preload("res://scripts/pool_physics.gd")
+var failures := 0
+
+func check(ok: bool,label: String) -> void:
+	print("SCIENCE ", "PASS " if ok else "FAIL ",label)
+	if not ok:
+		failures += 1
+
+func _initialize() -> void:
+	var sim := Physics.new()
+	sim.empty_table()
+	var white = sim.balls[0]
+	# From rest in angular coordinates, a sliding sphere reaches 5/7 of
+	# initial linear velocity at natural roll, regardless of friction.
+	white.vel = Vector2(800,0)
+	white.roll = Vector2.ZERO
+	var transition := 800.0/(3.5*Physics.CLOTH_SLIDE_MU*Physics.GRAVITY)
+	sim._cloth_step(white,transition)
+	check(absf(white.vel.x-800.0*5.0/7.0)<0.01 and white.vel.distance_to(white.roll)<0.01,"analytic 5/7 sliding-to-rolling transition")
+	white.vel = Vector2(300,0)
+	white.roll = white.vel
+	sim._cloth_step(white,0.2)
+	check(absf(white.vel.x-(300.0-0.2*Physics.CLOTH_ROLL_MU*Physics.GRAVITY))<0.01,"rolling deceleration in metric units")
+	# A sideways component of horizontal rotation yields a curved skid path.
+	white.vel = Vector2(300,0)
+	white.roll = Vector2(0,200)
+	var before := Physics._energy(white)
+	sim._cloth_step(white,0.03)
+	check(white.vel.y>0.0 and Physics._energy(white)<before,"cloth friction curves a non-aligned skid without adding energy")
+	white.vel = Vector2(300,0)
+	white.roll = white.vel
+	white.side = 180.0
+	sim._cloth_step(white,0.1)
+	check(absf(white.vel.y)<0.0001 and white.side<180.0,"pure axial English on a level table decays without invented lateral force")
+	# Friction impulses at an oblique collision conserve planar momentum,
+	# transfer side/vertical spin and cannot increase total kinetic energy.
+	for tip in [-1.0,0.0,1.0]:
+		sim.empty_table()
+		var a = sim.balls[0]
+		var b = sim.balls[1]
+		b.active = true
+		a.pos = Vector2(500,372)
+		b.pos = a.pos+Vector2(a.radius+b.radius-0.001,0)
+		a.vel = Vector2(700,150)
+		a.roll = Vector2(-300*tip,0)
+		a.side = 300*tip
+		var momentum: Vector2 = a.mass*a.vel+b.mass*b.vel
+		var energy := Physics._energy(a)+Physics._energy(b)
+		sim._collide(0,1,Physics.STEP,false)
+		check((a.mass*a.vel+b.mass*b.vel).distance_to(momentum)<0.1,"ball collision conserves planar momentum spin %.0f" % tip)
+		check(Physics._energy(a)+Physics._energy(b)<=energy+0.1,"ball collision dissipates energy spin %.0f" % tip)
+		check(absf(b.side)>1.0 or b.roll.length()>1.0,"friction transfers angular velocity spin %.0f" % tip)
+	# Rails and jaws: a grid of spin, impact angles and velocities.
+	var energy_ok := true
+	var rebound_ok := true
+	var samples := 0
+	for jaw in [false,true]:
+		for speed in [50.0,400.0,1200.0,2600.0]:
+			for angle in [-70.0,-35.0,0.0,35.0,70.0]:
+				for roll in [-1.0,0.0,1.0,1.25]:
+					for side in [-1.25,0.0,1.25]:
+						white.vel = Vector2(sin(deg_to_rad(angle)),-cos(deg_to_rad(angle)))*speed
+						white.roll = white.vel*roll
+						white.side = side*speed
+						var energy := Physics._energy(white)
+						Physics._rail_impulse(white,Vector2.DOWN,jaw)
+						samples += 1
+						energy_ok = energy_ok and Physics._energy(white)<=energy+0.1
+						rebound_ok = rebound_ok and white.vel.y>=-0.001 and white.vel.is_finite()
+	check(energy_ok,"rail and jaw impulses conserve or dissipate total energy (%d cases)" % samples)
+	check(rebound_ok,"rail and jaw impulses rebound into legal half-plane")
+	var left := english_rebound(-0.7)
+	var right := english_rebound(0.7)
+	print("SCIENCE ENGLISH left ",left," right ",right)
+	check(left<0.0 and right>0.0 and absf(left+right)<0.01,"player-relative English mirrors off perpendicular cushion")
+	white.vel = Vector2(0,-700)
+	white.roll = white.vel
+	white.side = 0.0
+	Physics._rail_impulse(white,Vector2.DOWN,false)
+	var rail := white.vel.y
+	check(white.roll.distance_to(white.vel)>1.0,"cushion preserves residual slip rather than forcing instant rolling")
+	white.vel = Vector2(0,-700)
+	white.roll = white.vel
+	white.side = 0.0
+	Physics._rail_impulse(white,Vector2.DOWN,true)
+	check(white.vel.y<rail,"jaw facing dissipates more normal motion than straight cushion")
+	# Same selected spin, different distances and strengths: compare the
+	# actual angular/linear states at contact, not artificial post-hit gains.
+	var close := contact_roll(0.65,0.8,90.0)
+	var far := contact_roll(0.65,0.8,350.0)
+	var soft := contact_roll(0.35,0.8,90.0)
+	print("SCIENCE DRAW AT CONTACT close ",close," far ",far," soft ",soft)
+	check(close<far and close<soft,"screw wears off with travel and slower stroke")
+	# Validate complete physical-profile shots (including high speed break).
+	sim.rack()
+	check(sim.strike(Vector2.RIGHT,1.0),"physical profile accepts break")
+	for tick in range(2400):
+		sim.advance(1.0/60.0)
+		if not sim.moving():
+			break
+	check(not sim.moving() and sim.first_contact>=1 and sim.escaped.is_empty(),"physical break settles without escaped balls")
+	print("SCIENCE FAILURES ",failures)
+	quit(1 if failures else 0)
+
+func english_rebound(tip: float) -> float:
+	var sim := Physics.new()
+	sim.empty_table()
+	sim.strike(Vector2.UP,0.55,Vector2(tip,0))
+	var white = sim.balls[0]
+	Physics._rail_impulse(white,Vector2.DOWN,false)
+	return white.vel.x
+
+func contact_roll(power: float,tip: float,distance: float) -> float:
+	var sim := Physics.new()
+	sim.empty_table()
+	var white = sim.balls[0]
+	var object = sim.balls[1]
+	object.active = true
+	white.pos = Vector2(400,372)
+	white.previous_pos = white.pos
+	object.pos = white.pos+Vector2(distance,0)
+	object.previous_pos = object.pos
+	sim.strike(Vector2.RIGHT,power,Vector2(0,tip))
+	for tick in range(2400):
+		sim.advance(Physics.STEP)
+		if sim.first_contact>=1:
+			return white.roll.x
+	return 100000.0
