@@ -17,8 +17,8 @@ const SLIDE := 600.0
 const MAX_STEPS := 12
 const DROP_TIME := 0.42
 const STOP_SPEED := 5.0
-const SLOW_ROLL_SPEED := 100.0
-const SLOW_ROLL_DRAG := 18.0
+const SLOW_ROLL_SPEED := 55.0
+const SLOW_ROLL_DRAG := 14.0
 const BALL_RESTITUTION := 0.97
 const RAIL_RESTITUTION := 0.90
 const SLIDING_OBLIQUE_RESTITUTION := 0.84
@@ -47,7 +47,6 @@ class Ball extends RefCounted:
 	var drop := 0.0
 	var drop_start := Vector2.ZERO
 	var drop_target := Vector2.ZERO
-	var drop_roll := Vector2.ZERO
 
 	func _init(p: Vector2, k: int, r: float, n: int=0) -> void:
 		pos = p
@@ -388,7 +387,6 @@ func _pot(ball: Ball,pocket: Vector2) -> void:
 	ball.drop = DROP_TIME
 	ball.drop_start = ball.pos
 	ball.drop_target = pocket
-	ball.drop_roll = ball.vel
 	ball.vel = Vector2.ZERO
 	ball.roll = Vector2.ZERO
 	ball.side = 0.0
