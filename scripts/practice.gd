@@ -2,6 +2,9 @@ extends Node2D
 const Physics = preload("res://scripts/pool_physics.gd")
 const POWER_RECT := Rect2(-55,174,95,402)
 const RETURN_TEXTURE = preload("res://assets/return.svg")
+const RETURN_RECT := Rect2(401,686,478,34)
+const RETURN_INSET := 3.0
+const RETURN_Y := 703.0
 const POWER_SHIFT := -68.0
 const AIM_SHIFT := 68.0
 const SIDE_LEFT = preload("res://assets/power_track.svg")
@@ -51,6 +54,7 @@ var travelled := 0.0
 var placing := false
 var break_placement := true
 var ball_in_hand := false
+var hand_hint_consumed := false
 var white_drag_offset := Vector2.ZERO
 const RETURN_SPEED := 0.62
 const RETURN_DELAY := 0.70
@@ -218,6 +222,7 @@ func _process(delta: float) -> void:
 			white_return_hold = 0.0
 			break_placement = false
 			ball_in_hand = true
+			hand_hint_consumed = false
 			placing = false
 			trace_angle = INF
 			dirty = true
@@ -358,7 +363,10 @@ func _drag(id: int,p: Vector2) -> void:
 		var limit_x := Physics.BAULK if break_placement else Physics.RIGHT-Physics.WHITE_RADIUS-0.01
 		destination.x = clampf(destination.x,Physics.LEFT+Physics.WHITE_RADIUS+0.01,limit_x)
 		destination.y = clampf(destination.y,Physics.TOP+Physics.WHITE_RADIUS+0.01,Physics.BOTTOM-Physics.WHITE_RADIUS-0.01)
+		var before: Vector2 = sim.balls[0].pos
 		if sim.place_white(destination):
+			if before.distance_squared_to(destination)>0.0001:
+				hand_hint_consumed = true
 			trace_angle = INF
 			dirty = true
 	elif gesture == "fine":
@@ -452,6 +460,7 @@ func _reset() -> void:
 	placing = false
 	break_placement = not drill
 	ball_in_hand = false
+	hand_hint_consumed = false
 	pointer = -2
 	gesture = ""
 
@@ -498,7 +507,7 @@ func _placement_available() -> bool:
 	return (break_placement or ball_in_hand) and sim.balls[0].active and not sim.moving() and stroke_left<=0.0 and not placing and not spin_open and spin_tween<0.01 and selected_number<0
 
 func _hand_visible() -> bool:
-	return _placement_available() and pointer==-2
+	return _placement_available() and pointer==-2 and not hand_hint_consumed
 
 func _white_pickup_visible() -> bool:
 	return _placement_available() and pointer!=-2 and gesture=="white_drag"
@@ -532,7 +541,7 @@ func _draw_hand() -> void:
 		# A small reference marker remains on the real, unscaled white.
 		hand_layer.draw_circle(p,2.3,Color(0.79,0.18,0.20,0.84),true,-1,true)
 	elif _hand_visible():
-		hand_layer.draw_texture_rect(HAND_TEXTURE,Rect2(p+Vector2(-8,-14),Vector2(43,40)),false)
+		hand_layer.draw_texture_rect(HAND_TEXTURE,Rect2(p+Vector2(-7,-12),Vector2(36,35)),false)
 
 # Project the elevated cue onto the bed, clipped to the playing rectangle.
 # Soft layered penumbra; no shadow over the UI or through a pocket.
@@ -580,14 +589,14 @@ func _make_cue_shadow() -> void:
 	cue_shadow_texture = ImageTexture.create_from_image(image)
 
 func _draw_return() -> void:
-	draw_texture_rect(RETURN_TEXTURE,Rect2(290,664,700,44),false)
+	draw_texture_rect(RETURN_TEXTURE,RETURN_RECT,false)
 	# Contact shadows inside the return well, under the same rolling sprites.
 	for i in range(mini(return_progress.size(),sim.return_numbers.size())):
 		if return_progress[i]<0.0:
 			continue
 		var radius := _return_radius(sim.return_numbers[i])
 		var destination := _return_destination(i)
-		var entrance := Vector2(294.0+radius,686.0)
+		var entrance := Vector2(RETURN_RECT.position.x+RETURN_INSET+radius,RETURN_Y)
 		var location := entrance.lerp(destination,1.0-pow(1.0-return_progress[i],1.7))
 		var size := Vector2(radius*2.0,radius*1.4)
 		draw_texture_rect(BALL_SHADOW,Rect2(location+Vector2(0.0,radius*0.24)-size*0.5,size),false,Color(1,1,1,0.72))
@@ -627,12 +636,11 @@ func _return_radius(number: int) -> float:
 	return Physics.WHITE_RADIUS if number==0 else Physics.RADIUS
 
 func _return_destination(index: int) -> Vector2:
-	# The 700px tray starts at 290, with a 4px bezel. Pack balls against
-	# the actual right inside edge, allowing for the smaller English white.
-	var x := 986.0
+	# Capsule ends follow the ball radius, with no rectangular gaps.
+	var x := RETURN_RECT.end.x-RETURN_INSET
 	for i in range(index):
 		x -= 2.0*_return_radius(sim.return_numbers[i])
-	return Vector2(x-_return_radius(sim.return_numbers[index]),686.0)
+	return Vector2(x-_return_radius(sim.return_numbers[index]),RETURN_Y)
 
 func _sync_spheres() -> void:
 	var index := 0
@@ -686,7 +694,7 @@ func _sync_spheres() -> void:
 		var kind := Physics.Kind.WHITE if number==0 else (Physics.Kind.BLACK if number==8 else (Physics.Kind.RED if number<8 else Physics.Kind.YELLOW))
 		var radius := _return_radius(number)
 		var destination := _return_destination(i)
-		var entrance := Vector2(294.0+radius,686.0)
+		var entrance := Vector2(RETURN_RECT.position.x+RETURN_INSET+radius,RETURN_Y)
 		var ease := 1.0-pow(1.0-t,1.7)
 		var location := entrance.lerp(destination,ease)
 		_sphere(sprite,location,radius,kind,number,Basis(Vector3.UP,(location.x-entrance.x)/radius))
