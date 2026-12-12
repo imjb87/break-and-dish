@@ -349,6 +349,28 @@ func _initialize() -> void:
 				var clearance: float = rail_ball.pos.x-Physics.LEFT-rail_ball.radius if not mirror_x else Physics.RIGHT-rail_ball.pos.x-rail_ball.radius
 				rebound_ok = rebound_ok and clearance>8.0 and rail_ball.active
 	check(rebound_ok,"12 mirrored short-rail shots rebound away from cushion instead of running along it")
+	# Approximate the complete two-rail trajectory observed at t=0 to
+	# t=0.35s. Video supplies planar position/velocity, not angular state.
+	var replay_ok := true
+	for rolling_fraction in [0.45,0.65,0.85]:
+		sim.empty_table()
+		rail_ball = sim.balls[0]
+		rail_ball.pos = Vector2(534.66,266.93)
+		rail_ball.previous_pos = rail_ball.pos
+		rail_ball.vel = Vector2(-1240.0,-580.0)
+		rail_ball.roll = rail_ball.vel*rolling_fraction
+		rail_ball.side = 0.0
+		for tick in range(240):
+			sim.advance(Physics.STEP)
+			if sim.white_rail_hits>=2:
+				break
+		var rebound_velocity: Vector2 = rail_ball.vel
+		print("VIDEO 25583 reconstructed second rebound ",rolling_fraction," position ",rail_ball.pos," velocity ",rebound_velocity," contacts ",sim.white_rail_hits)
+		replay_ok = replay_ok and sim.white_rail_hits>=2 and rebound_velocity.x>200.0
+		for tick in range(24):
+			sim.advance(Physics.STEP)
+		replay_ok = replay_ok and rail_ball.pos.x>Physics.LEFT+rail_ball.radius+10.0 and rail_ball.active
+	check(replay_ok,"reconstructed two-cushion video shot leaves short rail across estimated rolling states")
 	# Validate complete physical-profile shots (including high speed break).
 	sim.rack()
 	check(sim.strike(Vector2.RIGHT,1.0),"physical profile accepts break")
