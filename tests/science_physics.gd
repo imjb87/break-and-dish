@@ -216,7 +216,7 @@ func _initialize() -> void:
 					gentle_entered = gentle_entered or gentle.drop>0.0
 					if gentle.drop>0.0 and gentle.drop_stage==0 and gentle.pos.distance_to(centre)>Physics.pocket_centre_limit(gentle) and (gentle.pos-centre).dot(inward)>0.0 and gentle.drop_velocity.dot(gentle.pos-centre)<=0.0:
 						var gap := clampf(Physics.pocket_opening(centre)-gentle.pos.distance_to(centre),0.0,gentle.radius)
-						var bound := gentle.radius-sqrt(maxf(0.0,gentle.radius*gentle.radius-gap*gap))
+						var bound: float = gentle.radius-sqrt(maxf(0.0,gentle.radius*gentle.radius-gap*gap))
 						supported = supported and gentle.drop_depth<=bound+0.1
 					gentle_chute = gentle_chute or gentle.drop_stage==2
 					if gentle_entered and gentle.drop<=0.0:
