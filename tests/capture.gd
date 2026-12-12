@@ -66,10 +66,18 @@ func _capture() -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
 	var matched_result := root.get_texture().get_image().save_png("user://matched.png")
+	# Capture the normal HUD too, with the compact top layout.
+	scene._reset()
+	scene.editor_mode = false
+	scene.dirty = true
+	await process_frame
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var hud_result := root.get_texture().get_image().save_png("user://hud.png")
 	# Test the actual GPU shader, not only its parameters. A descending
 	# sphere overlaps the slate geometrically, but no pixels may leak out.
 	var mask_ok := await _pocket_mask_check(scene)
-	quit(0 if result==OK and spin_result==OK and action_result==OK and wide_result==OK and tray_result==OK and power_result==OK and matched_result==OK and mask_ok else 1)
+	quit(0 if result==OK and spin_result==OK and action_result==OK and wide_result==OK and tray_result==OK and power_result==OK and matched_result==OK and hud_result==OK and mask_ok else 1)
 
 func _pocket_mask_check(scene: Node2D) -> bool:
 	var viewport := SubViewport.new()
