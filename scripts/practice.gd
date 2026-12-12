@@ -532,7 +532,7 @@ func _draw_hand() -> void:
 		# A small reference marker remains on the real, unscaled white.
 		hand_layer.draw_circle(p,2.3,Color(0.79,0.18,0.20,0.84),true,-1,true)
 	elif _hand_visible():
-		hand_layer.draw_texture_rect(HAND_TEXTURE,Rect2(p+Vector2(-7,-12),Vector2(36,35)),false)
+		hand_layer.draw_texture_rect(HAND_TEXTURE,Rect2(p+Vector2(-7,-16),Vector2(41,39.54)),false)
 
 # Project the elevated cue onto the bed, clipped to the playing rectangle.
 # Soft layered penumbra; no shadow over the UI or through a pocket.
