@@ -76,8 +76,6 @@ func setup(sim,grain: Texture2D,cue_length: float) -> void:
 	surface.set_shader_parameter("artwork",TABLE_ART)
 	surface.set_shader_parameter("grain",grain)
 	surface.set_shader_parameter("pickup_art",PICKUP_ART)
-	surface.set_shader_parameter("middle_recess_offset",Physics.MIDDLE_RECESS_OFFSET)
-	surface.set_shader_parameter("middle_recess_radius",Physics.MIDDLE_RECESS_RADIUS)
 	recess_surface = surface.duplicate() as ShaderMaterial
 	recess_surface.set_shader_parameter("recessed_mesh",true)
 	var slab := PlaneMesh.new()
@@ -94,7 +92,8 @@ func setup(sim,grain: Texture2D,cue_length: float) -> void:
 	var liner := ShaderMaterial.new()
 	liner.shader = WELL_SHADER
 	for pocket in sim.pockets:
-		_recess(pocket)
+		if absf(pocket.x-Physics.CENTRE.x)>=1.0:
+			_recess(pocket)
 		var cylinder := CylinderMesh.new()
 		cylinder.top_radius = Physics.pocket_opening(pocket)*S
 		cylinder.bottom_radius = cylinder.top_radius
@@ -168,8 +167,6 @@ func _recess(pocket: Vector2) -> void:
 	# Tessellate the annulus from the deep circular opening to the exact
 	# outer slate arc. Its heights follow the same support calculation.
 	var opening := Physics.pocket_opening(pocket)
-	var middle := absf(pocket.x-Physics.CENTRE.x)<1.0
-	var inward := Physics._pocket_inward(pocket)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in range(96):
@@ -177,9 +174,6 @@ func _recess(pocket: Vector2) -> void:
 			for v in [Vector2i(i,ring),Vector2i(i+1,ring),Vector2i(i+1,ring+1),Vector2i(i,ring),Vector2i(i+1,ring+1),Vector2i(i,ring+1)]:
 				var dir := Vector2.from_angle(TAU*float(v.x)/96.0)
 				var outer := Physics.CORNER_RECESS_RADIUS
-				if middle:
-					var dot_in := maxf(0.0,dir.dot(inward))
-					outer = maxf(opening,Physics.MIDDLE_RECESS_OFFSET*dot_in+sqrt(maxf(0.0,Physics.MIDDLE_RECESS_RADIUS*Physics.MIDDLE_RECESS_RADIUS-Physics.MIDDLE_RECESS_OFFSET*Physics.MIDDLE_RECESS_OFFSET*(1.0-dot_in*dot_in))))
 				var pos := pocket+dir*lerpf(opening,outer,float(v.y)/4.0)
 				var height := -Physics.slate_recess_depth(pos,pocket)
 				st.set_normal(Vector3.UP)
