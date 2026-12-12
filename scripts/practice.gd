@@ -160,9 +160,17 @@ func _process(delta: float) -> void:
 		spin_tween = next_spin
 		dirty = true
 	while return_progress.size()<sim.return_numbers.size():
-		return_progress.append(-(Physics.DROP_TIME+RETURN_DELAY)*RETURN_SPEED)
+		return_progress.append(-RETURN_DELAY*RETURN_SPEED)
 	for i in range(return_progress.size()):
 		if return_progress[i]<1.0:
+			# The hidden channel starts only after the ball has fallen into it.
+			var falling := false
+			for ball in sim.balls:
+				if ball.number==sim.return_numbers[i] and ball.drop>0.0:
+					falling = true
+					break
+			if falling:
+				continue
 			var next := minf(1.0,return_progress[i]+delta*RETURN_SPEED)
 			# Stagger multiple balls so they follow each other through the channel.
 			if i>0 and return_progress[i-1]<0.42:
@@ -461,8 +469,7 @@ func _draw() -> void:
 		if ball.active:
 			_ball_shadow(sim.render_position(ball),ball.radius,1.0)
 		elif ball.drop>0.0:
-			var progress := 1.0-ball.drop/Physics.DROP_TIME
-			_ball_shadow(ball.pos,ball.radius,1.0-smoothstep(0.0,0.40,progress))
+			_ball_shadow(ball.pos,ball.radius,1.0-smoothstep(0.0,ball.radius,ball.drop_depth))
 	_hud()
 	if editor_mode and selected_number>=0 and gesture=="editor_place" and AIM_RECT.has_point(previous):
 		draw_circle(previous,Physics.RADIUS,Color(1.0,1.0,1.0,0.4),false,2.0,true)
@@ -525,17 +532,19 @@ func _sync_spheres() -> void:
 		if ball.active:
 			_sphere(sprite,sim.render_position(ball),ball.radius,ball.kind,ball.number,ball.orientation)
 		elif ball.drop>0.0:
-			var progress := 1.0-ball.drop/Physics.DROP_TIME
-			var sink := smoothstep(0.22,1.0,progress)
-			var apparent_radius: float = ball.radius*lerpf(1.0,0.46,sink)
-			_sphere(sprite,ball.pos,apparent_radius,ball.kind,ball.number,ball.orientation,1.0-smoothstep(0.88,1.0,progress))
-			var light := lerpf(1.0,0.18,sink)
+			# Render depth, not an easing timer. A top-down camera sees
+			# only a modest size change as the ball falls into the liner.
+			var depth: float = ball.drop_depth
+			var apparent_radius: float = ball.radius*720.0/(720.0+depth)
+			var hidden := smoothstep(2.5*ball.radius,Physics.DROP_DEPTH,depth)
+			_sphere(sprite,ball.pos,apparent_radius,ball.kind,ball.number,ball.orientation,1.0-hidden)
+			var light := lerpf(1.0,0.12,smoothstep(0.0,2.5*ball.radius,depth))
 			sprite.modulate = Color(light,light,light,sprite.modulate.a)
 			var material := sprite.material as ShaderMaterial
 			var clip_offset: Vector2 = (ball.pos-ball.drop_target)/(apparent_radius+0.5)
-			var opening_radius := 25.0 if absf(ball.drop_target.x-640.0)<1.0 else 31.4
+			var opening_radius := Physics.pocket_opening(ball.drop_target)
 			material.set_shader_parameter("pocket_clip",Vector3(clip_offset.x,clip_offset.y,opening_radius/(apparent_radius+0.5)))
-			material.set_shader_parameter("pocket_occlusion",smoothstep(0.18,0.43,progress))
+			material.set_shader_parameter("pocket_occlusion",smoothstep(0.0,ball.radius*2.0,depth))
 		else:
 			sprite.hide()
 		index += 1
