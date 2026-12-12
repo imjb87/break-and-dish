@@ -78,6 +78,8 @@ const CORNER_GATE := 30.5
 const SIDE_GATE := 15.0
 # Cavity diameters must not exceed the chord between the jaw ends.
 const CORNER_OPENING := 24.0
+const CORNER_RECESS_RADIUS := sqrt(30.0*30.0+4.0*4.0)
+const CORNER_THROAT_RECESS := 3.0
 # Slate-level corner throat follows the unchanged cushion endpoints.
 const CORNER_THROAT_HALF_WIDTH := 34.0/sqrt(2.0)
 const CORNER_THROAT_JAW_DEPTH := 26.0/sqrt(2.0)
@@ -759,10 +761,19 @@ func _capture(ball: Ball) -> void:
 static func pocket_opening(pocket: Vector2) -> float:
 	return MIDDLE_OPENING if absf(pocket.x-CENTRE.x)<1.0 else CORNER_OPENING
 
+static func corner_throat_recess(p: Vector2,pocket: Vector2) -> float:
+	if absf(pocket.x-CENTRE.x)<1.0:
+		return 0.0
+	# Only the bed-facing sector is lowered; the cabinet and liner are not.
+	var local := Vector2((p.x-pocket.x)*signf(CENTRE.x-pocket.x),(p.y-pocket.y)*signf(CENTRE.y-pocket.y))
+	if local.x<0.0 or local.y<0.0:
+		return 0.0
+	return CORNER_THROAT_RECESS*(1.0-smoothstep(CORNER_OPENING,CORNER_RECESS_RADIUS,local.length()))
+
 static func pocket_support_depth(p: Vector2,pocket: Vector2,radius: float) -> float:
 	var gap := clampf(pocket_opening(pocket)-p.distance_to(pocket),0.0,radius)
 	var lip := radius-sqrt(maxf(0.0,radius*radius-gap*gap))
-	return lip
+	return minf(radius,lip+corner_throat_recess(p,pocket)*(1.0-gap/radius))
 
 static func pocket_centre_limit(ball: Ball) -> float:
 	# The full sphere must fit inside the drawn pocket boundary, not 65% of it.
