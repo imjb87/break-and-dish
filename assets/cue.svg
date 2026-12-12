@@ -1,19 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1400" height="80" viewBox="0 0 350 20"><defs>
-<linearGradient id="ash" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#8d683e"/><stop offset=".26" stop-color="#dac094"/><stop offset=".44" stop-color="#f5deb0"/><stop offset=".68" stop-color="#d4b17f"/><stop offset="1" stop-color="#876138"/></linearGradient>
-<linearGradient id="ebony" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#14100e"/><stop offset=".35" stop-color="#4c3628"/><stop offset=".52" stop-color="#30251e"/><stop offset="1" stop-color="#0d0908"/></linearGradient>
-<linearGradient id="brass" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#79551d"/><stop offset=".38" stop-color="#eed38a"/><stop offset=".55" stop-color="#ffe7a2"/><stop offset="1" stop-color="#98712e"/></linearGradient>
-<clipPath id="shaft"><path d="M2 3.5 L343 7.7V12.3L2 16.5Z"/></clipPath></defs>
-<path d="M2 5.5L345 9.7L348 13.7L2 19Z" fill="#000" opacity=".24"/>
-<path d="M2 3.5L343 7.7V12.3L2 16.5Z" fill="url(#ash)" stroke="#87643c" stroke-width=".35"/>
-<g clip-path="url(#shaft)" fill="none" stroke="#89663d" stroke-opacity=".36" stroke-width=".42">
-<path d="M90 4 Q170 4 215 8 T343 8"/><path d="M97 4.9 Q178 4.85 223 8.8 T343 8.7"/><path d="M104 5.8 Q186 5.7 231 9.6 T343 9.4"/><path d="M111 6.7 Q194 6.55 239 10.4 T343 10.1"/><path d="M118 7.6 Q202 7.4 247 8 T343 10.8"/><path d="M125 8.5 Q210 8.25 255 8.8 T343 8"/><path d="M132 9.4 Q218 9.1 263 9.6 T343 8.7"/><path d="M139 10.3 Q226 9.95 271 10.4 T343 9.4"/><path d="M146 11.2 Q234 10.8 279 8 T343 10.1"/><path d="M153 12.1 Q242 11.649999999999999 287 8.8 T343 10.8"/><path d="M160 13 Q250 12.5 295 9.6 T343 8"/>
-<path d="M188 6.2 Q204 9 219 6.8 M217 6.8Q232 9.4 246 7.1 M245 7.1Q260 9.1 273 7.4 M276 7.4Q290 9.1 306 7.7" stroke-width=".65" stroke-opacity=".55"/></g>
-<path d="M2 3.5L92 4.6L156 9.9L92 15.4L2 16.5Z" fill="url(#ebony)"/>
-<path d="M2 4L84 5L128 9.8L84 10.2L2 8.5Z" fill="#ad7542"/>
-<path d="M2 5L82 6.1L120 9.8L82 8.4L2 7Z" fill="#e0c19a"/>
-<path d="M2 12L82 11.4L127 10L84 14.6L2 16Z" fill="#ad7542"/>
-<path d="M2 13.5L81 12.7L118 10.3L81 14.2L2 15Z" fill="#c9ad81"/>
-<path d="M2 3.5V16.5" stroke="#171719" stroke-width="3"/>
-<path d="M7 3.6V16.4" stroke="#be9b5f" stroke-width=".75"/>
-<ellipse cx="23" cy="10" rx="8" ry="3.3" fill="#15110e" stroke="#ad8b56" stroke-width=".6"/>
-<path d="M339 7.65H347V12.35H339Z" fill="url(#brass)"/><path d="M347 7.65Q351 7.7 350 10Q351 12.3 347 12.35Z" fill="#577f88"/></svg>
+<linearGradient id="shaft" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#a98a60"/><stop offset=".25" stop-color="#d6bf98"/><stop offset=".47" stop-color="#f0dcba"/><stop offset=".7" stop-color="#d6bd93"/><stop offset="1" stop-color="#9b7d56"/></linearGradient>
+<linearGradient id="butt" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#2c211c"/><stop offset=".45" stop-color="#604737"/><stop offset="1" stop-color="#2b201a"/></linearGradient>
+<linearGradient id="brass" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#8b662b"/><stop offset=".4" stop-color="#d2b16d"/><stop offset=".62" stop-color="#edce84"/><stop offset="1" stop-color="#977236"/></linearGradient>
+<clipPath id="wood"><path d="M3 3.2L343 7.65V12.35L3 16.8Z"/></clipPath></defs>
+<path d="M3 3.2L343 7.65V12.35L3 16.8Z" fill="url(#shaft)"/>
+<g clip-path="url(#wood)" stroke="#8c6e48" stroke-width=".38" fill="none" opacity=".27"><path d="M75 5Q160 5.5 240 7T342 8"/><path d="M85 7Q155 7 244 9T342 9.4"/><path d="M79 10Q160 10.2 250 11T342 11"/><path d="M75 13.5Q175 13 245 12.8T342 12.1"/><path d="M170 7L210 9L170 10.1"/></g>
+<path d="M3 3.2L93 4.38L141 10L93 15.62L3 16.8Z" fill="url(#butt)"/><path d="M3 3.2V16.8" stroke="#141516" stroke-width="4"/><path d="M340 7.6H346V12.4H340Z" fill="url(#brass)"/><path d="M346 7.6H348Q350 8.4 350 10Q350 11.6 348 12.4H346Z" fill="#5c7c7a"/></svg>
