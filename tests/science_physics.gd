@@ -88,6 +88,18 @@ func _initialize() -> void:
 		check((a.mass*a.vel+b.mass*b.vel).distance_to(momentum)<0.1,"ball collision conserves planar momentum spin %.0f" % tip)
 		check(Physics._energy(a)+Physics._energy(b)<=energy+0.1,"ball collision dissipates energy spin %.0f" % tip)
 		check(absf(b.side)>1.0 or b.roll.length()>1.0,"friction transfers angular velocity spin %.0f" % tip)
+	# Independent experimental reference: Mathavan et al. 2010, sec. 3.3
+	# Riley Renaissance snooker table, rolling perpendicular shots, no side.
+	# This is a normal-speed baseline, not an Iron Man jaw measurement.
+	for speed_mps in [0.5,1.0,1.5,2.0]:
+		var v: float = speed_mps*Physics.PX_PER_METRE
+		white.vel = Vector2(0,-v)
+		white.roll = white.vel
+		white.side = 0.0
+		Physics._rail_impulse(white,Vector2.DOWN,false)
+		var measured_ratio: float = white.vel.y/v
+		print("REFERENCE RILEY normal speed m/s ",speed_mps," rebound ratio ",measured_ratio)
+		check(absf(measured_ratio-Physics.REFERENCE_ROLL_REBOUND)<0.025,"published effective normal rolling rebound %.1f m/s" % speed_mps)
 	# Rails and jaws: a grid of spin, impact angles and velocities.
 	var energy_ok := true
 	var rebound_ok := true
@@ -107,6 +119,22 @@ func _initialize() -> void:
 						rebound_ok = rebound_ok and white.vel.y>=-0.001 and white.vel.is_finite()
 	check(energy_ok,"rail and jaw impulses conserve or dissipate total energy (%d cases)" % samples)
 	check(rebound_ok,"rail and jaw impulses rebound into legal half-plane")
+	# Rotating/mirroring a local impact must not change its response.
+	var symmetry_ok := true
+	for speed in [60.0,400.0,1000.0,2000.0]:
+		for incidence in [10.0,30.0,55.0,80.0]:
+			var v := Vector2(sin(deg_to_rad(incidence)),-cos(deg_to_rad(incidence)))*speed
+			white.vel = v
+			white.roll = v
+			white.side = speed*0.3
+			Physics._rail_impulse(white,Vector2.DOWN,true)
+			var expected := white.vel.rotated(PI*0.75)
+			white.vel = v.rotated(PI*0.75)
+			white.roll = white.vel
+			white.side = speed*0.3
+			Physics._rail_impulse(white,Vector2.DOWN.rotated(PI*0.75),true)
+			symmetry_ok = symmetry_ok and white.vel.distance_to(expected)<0.01
+	check(symmetry_ok,"jaw impulse independent of orientation across 16 angle-speed cases")
 	var left := english_rebound(-0.7)
 	var right := english_rebound(0.7)
 	print("SCIENCE ENGLISH left ",left," right ",right)
