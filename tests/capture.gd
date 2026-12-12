@@ -108,7 +108,8 @@ func _capture() -> void:
 	# sphere overlaps the slate geometrically, but no pixels may leak out.
 	var mask_ok := await _pocket_mask_check(scene)
 	var depth_ok := await _spatial_pocket_check(scene)
-	quit(0 if result==OK and spin_result==OK and action_result==OK and wide_result==OK and tray_result==OK and power_result==OK and matched_result==OK and hud_result==OK and pickup_result==OK and legacy_result==OK and spatial_ok and mask_ok and depth_ok else 1)
+	var cue_ok := await _spatial_cue_check(scene)
+	quit(0 if result==OK and spin_result==OK and action_result==OK and wide_result==OK and tray_result==OK and power_result==OK and matched_result==OK and hud_result==OK and pickup_result==OK and legacy_result==OK and spatial_ok and mask_ok and depth_ok and cue_ok else 1)
 
 func _pocket_mask_check(scene: Node2D) -> bool:
 	var viewport := SubViewport.new()
@@ -188,3 +189,53 @@ func _spatial_pocket_check(scene: Node2D) -> bool:
 	# Floor must look darker than the bed but stay visible, including
 	# the beginning of chute travel. Compare measured pixels, not alpha.
 	return saved and measurements[0]>0.5 and measurements[1]>measurements[2] and measurements[2]<measurements[0]*0.90 and measurements[2]>0.22 and measurements[3]>0.12
+
+func _spatial_cue_check(scene: Node2D) -> bool:
+	# Force a playing cue to cross a stationary red and the power control.
+	# Check actual rendered pixels with and without the cue mesh.
+	scene._reset()
+	scene.set_process(false)
+	scene.sim.empty_table()
+	scene.sim.balls[0].pos = Vector2(400,372)
+	scene.sim.balls[0].previous_pos = scene.sim.balls[0].pos
+	var object = scene.sim.balls[1]
+	object.active = true
+	object.pos = Vector2(300,372)
+	object.previous_pos = object.pos
+	scene.angle = 0.0
+	scene.power = 0.0
+	scene.controls_slide = 0.0
+	scene.placing = false
+	scene.spin_open = false
+	scene.gesture = ""
+	scene.pointer = -2
+	scene.hand_hint_consumed = true
+	scene._sync_spheres()
+	scene.queue_redraw()
+	scene.guide_layer.queue_redraw()
+	scene.hand_layer.queue_redraw()
+	await process_frame
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var renderer = scene.spatial_renderer
+	var with_cue: Image = renderer.view.get_texture().get_image()
+	var screenshot_ok := root.get_texture().get_image().save_png("user://cue_layering.png")==OK
+	var above: bool = renderer.cue.visible and renderer.cue.position.y>2.0*Physics.RADIUS/Physics.PX_PER_METRE
+	var ball_px: Vector2 = renderer.camera.unproject_position(renderer.point(object.pos))
+	var mask_px: Vector2 = renderer.camera.unproject_position(renderer.point(Vector2(scene.side_left_delta-8.0,372.0)))
+	var mask_alpha := with_cue.get_pixel(roundi(mask_px.x),roundi(mask_px.y)).a
+	renderer.cue.visible = false
+	renderer.view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	await process_frame
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var without_cue: Image = renderer.view.get_texture().get_image()
+	var changed := 0
+	for x in range(-8,9):
+		for y in range(-2,3):
+			var a := with_cue.get_pixel(roundi(ball_px.x)+x,roundi(ball_px.y)+y)
+			var b := without_cue.get_pixel(roundi(ball_px.x)+x,roundi(ball_px.y)+y)
+			if absf(a.r-b.r)+absf(a.g-b.g)+absf(a.b-b.b)>0.18:
+				changed += 1
+	print("SPATIAL CUE over-ball pixels changed ",changed," masked alpha ",mask_alpha)
+	return screenshot_ok and above and changed>12 and mask_alpha<0.05
