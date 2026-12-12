@@ -83,6 +83,8 @@ func _run() -> void:
 	target.previous_pos = target.pos
 	sim.balls[0].pos = target.pos+Vector2(90.0,0.0)
 	sim.balls[0].previous_pos = sim.balls[0].pos
+	var guide := sim.trace(Vector2.LEFT)
+	check(guide["ball"]==1,"frozen rail aim guide identifies object")
 	sim.strike(Vector2.LEFT,0.5)
 	settle(sim)
 	check(not target.active and sim.pocketed_numbers.has(target.number) and sim.first_contact==1 and sim.escaped.is_empty(),"cue-to-object frozen top rail pot")
@@ -132,6 +134,15 @@ func _run() -> void:
 	scene._begin(0,Vector2(640,360)-Vector2(0,129))
 	scene._end(0,Vector2(640,231),false)
 	check(not scene.spin_open and absf(scene.spin.y+0.5)<0.0001,"spin selection")
+	scene._reset()
+	scene.editor_mode = true
+	scene.sim.empty_table()
+	scene._begin(0,Vector2(154,49))
+	scene._drag(0,Vector2(520,260))
+	scene._end(0,Vector2(520,260),false)
+	check(scene.sim.balls[1].active and scene.sim.balls[1].pos.distance_to(Vector2(520,260))<0.01,"creator palette drag places selected ball")
+	scene._begin(0,Vector2(840+40,49))
+	check(not scene.sim.balls[1].active,"creator clear removes object balls")
 	scene.queue_free()
 	print("ACCEPTANCE FAILURES ",failures)
 	quit(1 if failures else 0)

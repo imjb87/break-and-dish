@@ -97,7 +97,7 @@ func rack() -> void:
 	balls.clear()
 	pocketed_balls.clear()
 	pocketed_numbers.clear()
-	balls.append(Ball.new(Vector2(340,372), Kind.WHITE, WHITE_RADIUS))
+	balls.append(Ball.new(Vector2(400,372), Kind.WHITE, WHITE_RADIUS))
 	# Provisional rack pattern; official arrangement to be verified with rules.
 	var pattern := [Kind.RED, Kind.YELLOW, Kind.RED,
 		Kind.RED, Kind.BLACK, Kind.YELLOW,
@@ -180,6 +180,34 @@ func can_place_white(p: Vector2) -> bool:
 	for i in range(pockets.size()):
 		if pockets[i].distance_to(p) < _pocket_radius(i)+WHITE_RADIUS:
 			return false
+	return true
+
+func place_object(number: int,p: Vector2) -> bool:
+	if moving() or not Rect2(LEFT+RADIUS,TOP+RADIUS,RIGHT-LEFT-2*RADIUS,BOTTOM-TOP-2*RADIUS).has_point(p):
+		return false
+	var chosen: Ball
+	for ball in balls:
+		if ball.number==number and ball.kind!=Kind.WHITE:
+			chosen = ball
+		elif ball.active and ball.pos.distance_to(p)<ball.radius+RADIUS+0.1:
+			return false
+	if chosen==null:
+		return false
+	for i in range(pockets.size()):
+		if pockets[i].distance_to(p)<_pocket_radius(i)+RADIUS:
+			return false
+	chosen.pos = p
+	chosen.previous_pos = p
+	chosen.active = true
+	chosen.drop = 0.0
+	chosen.vel = Vector2.ZERO
+	chosen.roll = Vector2.ZERO
+	chosen.side = 0.0
+	# If returned to play, remove it from the visible pot history.
+	var slot := pocketed_numbers.find(number)
+	if slot>=0:
+		pocketed_numbers.remove_at(slot)
+		pocketed_balls.remove_at(slot)
 	return true
 
 func place_white(p: Vector2) -> bool:

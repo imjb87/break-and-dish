@@ -18,6 +18,12 @@ const SPIN_CENTER := Vector2(640,360)
 const SPIN_RADIUS := 258.0
 const TABLE_TEXTURE = preload("res://assets/table.svg")
 const UI_TEXTURE = preload("res://assets/hud.svg")
+const EDITOR_TEXTURE = preload("res://assets/creator.svg")
+const EDITOR_RECT := Rect2(110,0,1060,78)
+const EDITOR_TOGGLE := Rect2(20,14,60,58)
+const PALETTE_START := 154.0
+const PALETTE_STEP := 58.0
+const PALETTE_Y := 49.0
 const BACKGROUND_TEXTURE = preload("res://assets/arena.svg")
 const CUE_TEXTURE = preload("res://assets/cue.svg")
 const HANDLE_TEXTURE = preload("res://assets/power_handle.svg")
@@ -73,6 +79,11 @@ var ball_sprites: Array[Sprite2D] = []
 var return_sprites: Array[Sprite2D] = []
 var hud_sprites: Array[Sprite2D] = []
 var spin_layer: Node2D
+var guide_layer: Node2D
+var editor_mode := true
+var palette_yellow := false
+var selected_number := -1
+var palette_sprites: Array[Sprite2D] = []
 
 func _ready() -> void:
 	font = ThemeDB.fallback_font
@@ -82,8 +93,14 @@ func _ready() -> void:
 		return_sprites.append(_make_sphere())
 	for i in range(14):
 		hud_sprites.append(_make_sphere())
+	for i in range(8):
+		palette_sprites.append(_make_sphere())
+	guide_layer = Node2D.new()
+	guide_layer.z_index = 2
+	add_child(guide_layer)
+	guide_layer.draw.connect(_draw_guide)
 	spin_layer = Node2D.new()
-	spin_layer.z_index = 2
+	spin_layer.z_index = 3
 	add_child(spin_layer)
 	spin_layer.draw.connect(_draw_spin_layer)
 	get_viewport().size_changed.connect(_layout)
@@ -138,6 +155,7 @@ func _process(delta: float) -> void:
 		dirty = true
 	if dirty or show_diagnostics:
 		_sync_spheres()
+		guide_layer.queue_redraw()
 		spin_layer.queue_redraw()
 		queue_redraw()
 		dirty = false
@@ -177,6 +195,36 @@ func _begin(id: int,p: Vector2) -> void:
 		gesture = "spin"
 		_set_spin(p)
 		return
+	if EDITOR_TOGGLE.has_point(p):
+		editor_mode = not editor_mode
+		selected_number = -1
+		dirty = true
+		return
+	if editor_mode and not sim.moving() and stroke_left<=0.0:
+		if Rect2(622,27,92,44).has_point(p):
+			palette_yellow = not palette_yellow
+			selected_number = -1
+			return
+		if Rect2(725,27,106,44).has_point(p):
+			drill = false
+			_reset()
+			return
+		if Rect2(840,27,106,44).has_point(p):
+			drill = true
+			_reset()
+			return
+		if Rect2(120,25,465,53).has_point(p):
+			var index := clampi(roundi((p.x-PALETTE_START)/PALETTE_STEP),0,7)
+			selected_number = (index+9 if index<7 else 8) if palette_yellow else index+1
+			pointer = id
+			gesture = "editor_place"
+			previous = p
+			return
+		if selected_number>=0 and AIM_RECT.has_point(p):
+			pointer = id
+			gesture = "editor_place"
+			previous = p
+			return
 	if DIAG_RECT.has_point(p):
 		show_diagnostics = not show_diagnostics
 		return
@@ -219,6 +267,9 @@ func _drag(id: int,p: Vector2) -> void:
 	if gesture == "spin":
 		_set_spin(p)
 		return
+	if gesture == "editor_place":
+		previous = p
+		return
 	travelled += p.distance_to(previous)
 	if gesture == "fine":
 		angle += (p.y-previous.y)*0.00050
@@ -248,6 +299,14 @@ func _drag(id: int,p: Vector2) -> void:
 
 func _end(id: int,p: Vector2,cancelled: bool) -> void:
 	if pointer != id:
+		return
+	if gesture == "editor_place":
+		if not cancelled and AIM_RECT.has_point(p):
+			if sim.place_object(selected_number,p):
+				selected_number = -1
+				trace_angle = INF
+		pointer = -2
+		gesture = ""
 		return
 	if gesture == "spin":
 		if not cancelled:
@@ -291,6 +350,7 @@ func _reset() -> void:
 	spin_tween = 0.0
 	dirty = true
 	return_progress.clear()
+	selected_number = -1
 	if drill:
 		sim.empty_table()
 	else:
@@ -323,7 +383,8 @@ func _draw() -> void:
 	if font == null:
 		return
 	draw_texture_rect(BACKGROUND_TEXTURE,Rect2(-position,screen_size),false)
-	draw_texture_rect(UI_TEXTURE,Rect2(-80,0,1440,720),false)
+	if not editor_mode:
+		draw_texture_rect(UI_TEXTURE,Rect2(-80,0,1440,720),false)
 	_table()
 	_draw_return()
 	if not sim.moving() and not placing:
@@ -335,6 +396,8 @@ func _draw() -> void:
 			var fraction := ball.drop/Physics.DROP_TIME
 			_ball_shadow(ball.pos,ball.radius*sqrt(fraction),fraction)
 	_hud()
+	if editor_mode and selected_number>=0 and gesture=="editor_place" and AIM_RECT.has_point(previous):
+		draw_circle(previous,Physics.RADIUS,Color(1.0,1.0,1.0,0.4),false,2.0,true)
 	if placing:
 		_label(Vector2(447,641),"Scratch — tap to place the white",17)
 		if gesture == "place":
@@ -395,8 +458,16 @@ func _sync_spheres() -> void:
 		var ease := 1.0-pow(1.0-t,2.0)
 		var location := entrance.lerp(destination,ease)
 		_sphere(sprite,location,14.6,sim.pocketed_balls[i],sim.pocketed_numbers[i],Basis(Vector3.UP,(location.x-entrance.x)/14.6))
+	for sprite in palette_sprites:
+		sprite.hide()
 	for sprite in hud_sprites:
 		sprite.hide()
+	if editor_mode:
+		for i in range(8):
+			var number := (i+9 if i<7 else 8) if palette_yellow else i+1
+			var kind := Physics.Kind.BLACK if number==8 else (Physics.Kind.RED if number<8 else Physics.Kind.YELLOW)
+			_sphere(palette_sprites[i],Vector2(PALETTE_START+i*PALETTE_STEP,PALETTE_Y),21.0,kind,number,Basis.IDENTITY)
+		return
 	var red_index := 0
 	var yellow_index := 0
 	for ball in sim.balls:
@@ -464,33 +535,37 @@ func _draw_spin_layer() -> void:
 func _aim() -> void:
 	var origin: Vector2 = sim.balls[0].pos
 	var dir := Vector2.from_angle(angle)
-	if trace_angle != angle or trace_origin != origin:
-		cached_trace = sim.trace(dir)
-		trace_angle = angle
-		trace_origin = origin
-	var trace: Dictionary = cached_trace
-	var target: Vector2 = trace["point"]
-	if stroke_left<=0.0:
-		_dashed(origin+dir*Physics.WHITE_RADIUS,target)
-		draw_arc(target,Physics.WHITE_RADIUS,0,TAU,48,Color("#10161b"),4.5,true)
-		draw_arc(target,Physics.WHITE_RADIUS,0,TAU,48,Color(1,1,1,0.95),2.0,true)
-	if stroke_left<=0.0 and trace["ball"]>=0:
-		var hit: Vector2 = sim.balls[trace["ball"]].pos
-		var outgoing := (hit-target).normalized()
-		_dashed(hit+outgoing*Physics.RADIUS,hit+outgoing*100)
-		var tangent := dir-outgoing*dir.dot(outgoing)
-		if tangent.length()>0.03:
-			_dashed(target,target+tangent.normalized()*65)
 	var tip := origin-dir*(Physics.WHITE_RADIUS+(6.0 if stroke_left<=0.0 else 0.0)+power*75.0)
 	draw_set_transform(tip,angle,Vector2.ONE)
 	draw_texture_rect(CUE_TEXTURE,Rect2(-CUE_LENGTH,-10,CUE_LENGTH,20),false)
 	draw_set_transform(Vector2.ZERO)
 
-func _dashed(a: Vector2,b: Vector2) -> void:
+func _draw_guide() -> void:
+	if sim.moving() or placing or stroke_left>0.0 or spin_open or selected_number>=0:
+		return
+	var origin: Vector2 = sim.balls[0].pos
+	var dir := Vector2.from_angle(angle)
+	if trace_angle != angle or trace_origin != origin:
+		cached_trace = sim.trace(dir)
+		trace_angle = angle
+		trace_origin = origin
+	var target: Vector2 = cached_trace["point"]
+	_guide_line(origin,target)
+	guide_layer.draw_arc(target,Physics.WHITE_RADIUS,0,TAU,48,Color("#10161b"),4.5,true)
+	guide_layer.draw_arc(target,Physics.WHITE_RADIUS,0,TAU,48,Color(1,1,1,0.98),2.0,true)
+	if cached_trace["ball"]>=0:
+		var hit: Vector2 = sim.balls[cached_trace["ball"]].pos
+		var outgoing := (hit-target).normalized()
+		var tangent := dir-outgoing*dir.dot(outgoing)
+		var object_length := lerpf(32.0,100.0,clampf(dir.dot(outgoing),0.0,1.0))
+		_guide_line(hit,hit+outgoing*object_length)
+		_guide_line(target,target+(tangent.normalized()*lerpf(32.0,100.0,tangent.length()) if tangent.length()>0.03 else dir.orthogonal()*35.0))
+
+func _guide_line(a: Vector2,b: Vector2) -> void:
 	if a.distance_squared_to(b)<1.0:
 		return
-	draw_line(a,b,Color("#111b22"),4.4,true)
-	draw_line(a,b,Color(1,1,1,0.98),2.4,true)
+	guide_layer.draw_line(a,b,Color("#111b22"),4.4,true)
+	guide_layer.draw_line(a,b,Color(1,1,1,0.98),2.4,true)
 
 func _center_label(p: Vector2,s: String,size: int,color: Color=TEXT) -> void:
 	var w := font.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x
@@ -501,10 +576,23 @@ func _hud() -> void:
 	var right_shift := side_right_delta+controls_slide*(screen_size.x*0.12+75.0)
 	draw_texture_rect(SIDE_LEFT,Rect2(-34+left_shift,174,52,402),false)
 	draw_texture_rect(SIDE_RIGHT,Rect2(1260+right_shift,151,72,440),false)
-	_label(Vector2(130,29),"YOU",19)
-	_label(Vector2(804,29),"PRACTICE",19)
-	_center_label(Vector2(612,30),"BREAK & DISH",19,Color("#f5e4ba"))
-	_center_label(Vector2(612,56),"FREE PLAY",15,Color("#b8c9dc"))
+	if editor_mode:
+		draw_texture_rect(EDITOR_TEXTURE,EDITOR_RECT,false)
+		_center_label(Vector2(380,18),"Tap or drag a ball to place it on the table",17,Color("#dddde3"))
+		_center_label(Vector2(668,55),"9 – 15" if palette_yellow else "1 – 8",16)
+		_center_label(Vector2(778,55),"RACK",16)
+		_center_label(Vector2(893,55),"CLEAR",16)
+		if selected_number>=0:
+			var index := (selected_number-9 if selected_number!=8 else 7) if palette_yellow else selected_number-1
+			draw_arc(Vector2(PALETTE_START+index*PALETTE_STEP,PALETTE_Y),24,0,TAU,36,Color("#f8db70"),2.5,true)
+	else:
+		_label(Vector2(130,29),"YOU",19)
+		_label(Vector2(804,29),"PRACTICE",19)
+		_center_label(Vector2(612,30),"BREAK & DISH",19,Color("#f5e4ba"))
+		_center_label(Vector2(612,56),"FREE PLAY",15,Color("#b8c9dc"))
+	_panel(EDITOR_TOGGLE,Color("#2588c7") if editor_mode else Color("#263e55"),10,Color("#b1b8c7"))
+	for i in range(3):
+		draw_line(Vector2(35,29+i*12),Vector2(65,29+i*12),Color.WHITE,3,true)
 	draw_texture_rect(SPIN_TEXTURE,Rect2(SPIN_RECT.get_center()-Vector2.ONE*23.0,Vector2.ONE*46.0),false)
 	draw_arc(SPIN_RECT.get_center()+spin*22,4.5,0,TAU,24,Color("#dd2638"),2.4,true)
 	# The static shell and controls are textured once; only moving parts are drawn here.
@@ -526,6 +614,10 @@ func _hud() -> void:
 
 	if show_diagnostics:
 		_center_label(Vector2(60+POWER_SHIFT+left_shift,604),"%d%%" % roundi(power*100.0),15,Color("#dfd5bd"))
+	if editor_mode:
+		_panel(RESET_RECT,Color("#28435a"),9,Color("#8794a8"))
+		_panel(DIAG_RECT,Color("#28435a"),9,Color("#8794a8"))
+		_panel(DRILL_RECT,Color("#28435a"),9,Color("#8794a8"))
 	_center_label(Vector2(1195,51),"RESET",18)
 	_center_label(Vector2(93,679),"RACK" if drill else "SHOT LAB",15,Color("#d8e4f0"))
 	_center_label(Vector2(1187,681),"STATS ON" if show_diagnostics else "STATS",15,Color("#d8e4f0"))
