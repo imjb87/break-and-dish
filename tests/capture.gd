@@ -1,4 +1,5 @@
 extends SceneTree
+const Physics = preload("res://scripts/pool_physics.gd")
 
 func _initialize() -> void:
 	call_deferred("_capture")
@@ -106,7 +107,8 @@ func _capture() -> void:
 	# Test the actual GPU shader, not only its parameters. A descending
 	# sphere overlaps the slate geometrically, but no pixels may leak out.
 	var mask_ok := await _pocket_mask_check(scene)
-	quit(0 if result==OK and spin_result==OK and action_result==OK and wide_result==OK and tray_result==OK and power_result==OK and matched_result==OK and hud_result==OK and pickup_result==OK and legacy_result==OK and spatial_ok and mask_ok else 1)
+	var depth_ok := await _spatial_pocket_check(scene)
+	quit(0 if result==OK and spin_result==OK and action_result==OK and wide_result==OK and tray_result==OK and power_result==OK and matched_result==OK and hud_result==OK and pickup_result==OK and legacy_result==OK and spatial_ok and mask_ok and depth_ok else 1)
 
 func _pocket_mask_check(scene: Node2D) -> bool:
 	var viewport := SubViewport.new()
@@ -144,3 +146,45 @@ func _pocket_mask_check(scene: Node2D) -> bool:
 	viewport.queue_free()
 	return leaked==0 and visible>100
 
+
+func _spatial_pocket_check(scene: Node2D) -> bool:
+	# Render controlled positions from the same floor/chute path as the
+	# solver. Freeze the simulation so the screenshots are reproducible.
+	scene.set_process(false)
+	scene.sim.empty_table()
+	var ball = scene.sim.balls[0]
+	var pocket: Vector2 = scene.sim.pockets[3]
+	var inward: Vector2 = Physics._pocket_inward(pocket)
+	ball.drop_target = pocket
+	var start: Vector2 = pocket+inward*43.0
+	var outlet: Vector2 = pocket+inward*Physics.pocket_centre_limit(ball)*0.80
+	var measurements: Array[float] = []
+	var saved := true
+	for i in range(4):
+		ball.active = i==0
+		ball.drop = 0.0 if i==0 else 1.0
+		ball.drop_stage = 0 if i<2 else (1 if i==2 else 2)
+		ball.pos = start if i==0 else (pocket if i==1 else outlet+inward*(0.0 if i==2 else 4.0))
+		ball.previous_pos = ball.pos
+		ball.drop_depth = [0.0,8.0,Physics.POCKET_FLOOR_DEPTH,Physics.POCKET_FLOOR_DEPTH+5.0][i]
+		scene._sync_spheres()
+		await process_frame
+		await process_frame
+		await RenderingServer.frame_post_draw
+		var renderer = scene.spatial_renderer
+		var frame: Image = renderer.view.get_texture().get_image()
+		var projected: Vector2 = renderer.camera.unproject_position(renderer.balls[0].position)
+		var peak := 0.0
+		var pixels := 0
+		for y in range(-9,10):
+			for x in range(-9,10):
+				var c := frame.get_pixel(int(projected.x)+x,int(projected.y)+y)
+				peak = maxf(peak,minf(c.r,minf(c.g,c.b)))
+				if minf(c.r,minf(c.g,c.b))>0.22:
+					pixels += 1
+		measurements.append(peak)
+		print("SPATIAL POCKET phase ",i," peak neutral light ",peak," visible neutral pixels ",pixels)
+		saved = saved and frame.save_png("user://drop_phase_%d.png" % i)==OK
+	# Floor must look darker than the bed but stay visible, including
+	# the beginning of chute travel. Compare measured pixels, not alpha.
+	return saved and measurements[0]>0.5 and measurements[1]>measurements[2] and measurements[2]<measurements[0]*0.90 and measurements[2]>0.22 and measurements[3]>0.12
