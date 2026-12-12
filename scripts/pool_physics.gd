@@ -42,6 +42,12 @@ const DROP_DEPTH := RADIUS*4.0 # provisional pocket liner depth below the bed
 const DROP_TIME := sqrt(2.0*DROP_DEPTH/GRAVITY)
 const POCKET_WALL_E := 0.30
 const POCKET_WALL_TANGENT := 0.75
+const POCKET_FLOOR_DEPTH := RADIUS*1.7
+const POCKET_FLOOR_E := 0.20
+const POCKET_SLOPE := 0.20
+const POCKET_FLOOR_DAMPING := 7.0
+const MIDDLE_BACK_E := 0.55
+const MIDDLE_BACK_SLOPE := 0.17
 const STOP_SPEED := 5.0
 const SLOW_ROLL_SPEED := 170.0
 const SLOW_ROLL_DRAG := 44.0
@@ -87,6 +93,8 @@ class Ball extends RefCounted:
 	var drop_vz := 0.0
 	var drop_velocity := Vector2.ZERO
 	var drop_omega := Vector3.ZERO
+	var drop_stage := 0 # 0 = entry, 1 = liner floor, 2 = chute
+	var drop_committed := false
 
 	func _init(p: Vector2, k: int, r: float, n: int=0) -> void:
 		pos = p
@@ -543,45 +551,113 @@ func _capture(ball: Ball) -> void:
 static func pocket_opening(pocket: Vector2) -> float:
 	return 25.0 if absf(pocket.x-CENTRE.x)<1.0 else 31.4
 
-static func _pocket_step(ball: Ball,dt: float) -> void:
-	# The centre has crossed the existing commitment gate. Retain its
-	# horizontal momentum and spin; gravity now accelerates it downward.
-	# The circular liner is an approximation of the hidden pocket cavity.
-	var elapsed := minf(dt,ball.drop)
-	ball.drop_depth = minf(DROP_DEPTH,ball.drop_depth+ball.drop_vz*elapsed+0.5*GRAVITY*elapsed*elapsed)
-	ball.drop_vz += GRAVITY*elapsed
-	ball.pos += ball.drop_velocity*elapsed
-	var offset := ball.pos-ball.drop_target
-	var limit := pocket_opening(ball.drop_target)-ball.radius*0.65
-	# Do not snap a centre entering from outside the liner onto its edge.
-	# Only an outward-moving ball hits the far/side wall.
-	if offset.length()>limit and ball.drop_velocity.dot(offset)>0.0:
+static func _pocket_inward(pocket: Vector2) -> Vector2:
+	if absf(pocket.x-CENTRE.x)<1.0:
+		return Vector2.DOWN if pocket.y<CENTRE.y else Vector2.UP
+	return Vector2(signf(CENTRE.x-pocket.x),signf(CENTRE.y-pocket.y)).normalized()
+
+func _pocket_step(ball: Ball,dt: float) -> void:
+	var pocket := ball.drop_target
+	var inward := _pocket_inward(pocket)
+	var middle := absf(pocket.x-CENTRE.x)<1.0
+	var limit := pocket_opening(pocket)-ball.radius*0.65
+	var chute := pocket-inward*limit*0.55
+	if ball.drop_stage==2:
+		ball.drop_depth += ball.drop_vz*dt+0.5*GRAVITY*dt*dt
+		ball.drop_vz += GRAVITY*dt
+		ball.pos += ball.drop_velocity*dt
+		ball.drop_velocity *= exp(-10.0*dt)
+		if ball.drop_depth>=DROP_DEPTH:
+			ball.drop_depth = DROP_DEPTH
+			ball.drop = 0.0
+			_commit_pot(ball)
+		return
+	# Free fall retains incoming linear and angular velocity. The liner
+	# floor can bounce the ball, and its slope leads into a separate chute.
+	var grounded := ball.drop_stage==1 and ball.drop_depth>=POCKET_FLOOR_DEPTH-0.001 and absf(ball.drop_vz)<1.0
+	if grounded:
+		ball.drop_velocity += (chute-ball.pos).normalized()*GRAVITY*POCKET_SLOPE*dt
+		ball.drop_velocity *= exp(-POCKET_FLOOR_DAMPING*dt)
+		ball.drop_omega = Vector3(-ball.drop_velocity.y,ball.drop_velocity.x,0.0)/ball.radius
+	else:
+		ball.drop_depth += ball.drop_vz*dt+0.5*GRAVITY*dt*dt
+		ball.drop_vz += GRAVITY*dt
+	ball.pos += ball.drop_velocity*dt
+	var offset := ball.pos-pocket
+	# Only the shallow middle opening is open towards the slate. A
+	# sloping back facing can redirect horizontal impact energy upwards.
+	var mouth_open := middle and not ball.drop_committed and ball.drop_stage==0 and ball.drop_depth<=0.0 and offset.dot(inward)>0.0 and ball.drop_velocity.dot(inward)>0.0 and absf(offset.x)<=SIDE_GATE
+	if mouth_open:
+		var bed_y := TOP+ball.radius+0.01 if inward.y>0.0 else BOTTOM-ball.radius-0.01
+		if (ball.pos.y-bed_y)*inward.y>=0.0:
+			ball.active = true
+			ball.drop = 0.0
+			ball.drop_depth = 0.0
+			ball.vel = ball.drop_velocity
+			_set_omega(ball,ball.drop_omega)
+			return
+	elif offset.length()>limit and ball.drop_velocity.dot(offset)>0.0:
 		var normal := offset.normalized()
-		var outward := ball.drop_velocity.dot(normal)
-		ball.pos = ball.drop_target+normal*limit
-		ball.drop_velocity = (ball.drop_velocity-normal*outward)*POCKET_WALL_TANGENT-normal*outward*POCKET_WALL_E
+		ball.pos = pocket+normal*limit
+		var back := middle and ball.drop_stage==0 and normal.dot(inward)<-0.5
+		if back:
+			# Outward/upward-facing liner: normal impulse redirects part
+			# of the incoming energy against gravity, without adding energy.
+			var slope := MIDDLE_BACK_SLOPE
+			var n := Vector3(normal.x,normal.y,slope).normalized()
+			var v := Vector3(ball.drop_velocity.x,ball.drop_velocity.y,ball.drop_vz)
+			var approach := v.dot(n)
+			if approach>0.0:
+				v -= n*(1.0+MIDDLE_BACK_E)*approach
+			ball.drop_velocity = Vector2(v.x,v.y)
+			ball.drop_vz = v.z
+		else:
+			var outward := ball.drop_velocity.dot(normal)
+			ball.drop_velocity = (ball.drop_velocity-normal*outward)*POCKET_WALL_TANGENT-normal*outward*POCKET_WALL_E
 		ball.drop_omega *= 0.8
+	if ball.drop_depth>=POCKET_FLOOR_DEPTH:
+		if not grounded:
+			ball.drop_depth = POCKET_FLOOR_DEPTH
+			ball.drop_vz = -absf(ball.drop_vz)*POCKET_FLOOR_E
+			if absf(ball.drop_vz)<35.0:
+				ball.drop_vz = 0.0
+			ball.drop_velocity *= 0.72
+			ball.drop_stage = 1
+		# Only enter the chute after contacting the floor and reaching
+		# its outlet. No fixed animation timer commits the pot.
+		if ball.pos.distance_to(chute)<ball.radius*0.55 and absf(ball.drop_vz)<1.0:
+			ball.drop_stage = 2
+			ball.drop_vz = 0.0
+			ball.drop_velocity *= 0.45
 	if ball.drop_omega.length_squared()>0.00001:
-		ball.orientation = (Basis(ball.drop_omega.normalized(),ball.drop_omega.length()*elapsed)*ball.orientation).orthonormalized()
-	ball.drop = maxf(0.0,ball.drop-elapsed)
+		ball.orientation = (Basis(ball.drop_omega.normalized(),ball.drop_omega.length()*dt)*ball.orientation).orthonormalized()
+
+func _commit_pot(ball: Ball) -> void:
+	if ball.drop_committed:
+		return
+	ball.drop_committed = true
+	potted.append(ball.kind)
+	return_numbers.append(ball.number)
+	if ball.kind != Kind.WHITE:
+		pocketed_balls.append(ball.kind)
+		pocketed_numbers.append(ball.number)
 
 func _pot(ball: Ball,pocket: Vector2) -> void:
 	ball.active = false
-	ball.drop = DROP_TIME
+	ball.drop = 1.0
 	ball.drop_start = ball.pos
 	ball.drop_target = pocket
 	ball.drop_depth = 0.0
 	ball.drop_vz = 0.0
 	ball.drop_velocity = ball.vel
 	ball.drop_omega = _omega(ball)
+	ball.drop_stage = 0
+	ball.drop_committed = false
 	ball.vel = Vector2.ZERO
 	ball.roll = Vector2.ZERO
 	ball.side = 0.0
-	potted.append(ball.kind)
-	return_numbers.append(ball.number)
-	if ball.kind != Kind.WHITE:
-		pocketed_balls.append(ball.kind)
-		pocketed_numbers.append(ball.number)
+	if not physical_contacts:
+		_commit_pot(ball)
 
 func _collide(i: int,j: int,dt: float,first_iteration: bool) -> void:
 	var a := balls[i]
