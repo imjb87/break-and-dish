@@ -283,7 +283,14 @@ func _run() -> void:
 	check(scene.return_sprites[0].visible and scene.return_progress[0]>0.0 and scene.return_progress[0]<0.5,"delayed return starts rolling rather than appearing at destination")
 	for tick in range(120):
 		scene._process(1.0/60.0)
-	check(scene.return_progress[0]>=1.0 and scene.return_sprites[0].position.distance_to(Vector2(946,694))<0.01,"return completes at tray destination")
+	check(scene.return_progress[0]>=1.0 and scene.return_sprites[0].position.distance_to(Vector2(986.0-Physics.RADIUS,694.0))<0.01,"return completes at tray destination")
+	# Exact right edge and tangent packing for mixed white/object ball sizes.
+	scene.sim.return_numbers.assign([1,0,9])
+	var first: Vector2 = scene._return_destination(0)
+	var second: Vector2 = scene._return_destination(1)
+	var third: Vector2 = scene._return_destination(2)
+	check(absf(first.x+Physics.RADIUS-986.0)<0.001,"first tray ball is flush with right inside edge")
+	check(absf(first.x-second.x-Physics.RADIUS-Physics.WHITE_RADIUS)<0.001 and absf(second.x-third.x-Physics.WHITE_RADIUS-Physics.RADIUS)<0.001,"tray balls pack tangent without gaps")
 	scene.queue_free()
 	print("ACCEPTANCE FAILURES ",failures)
 	quit(1 if failures else 0)
