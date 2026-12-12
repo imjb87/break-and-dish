@@ -49,6 +49,7 @@ func _capture() -> void:
 		ball.active = false
 		scene.sim.pocketed_balls.append(ball.kind)
 		scene.sim.pocketed_numbers.append(ball.number)
+		scene.sim.return_numbers.append(ball.number)
 		scene.return_progress.append(1.0)
 	scene.dirty = true
 	await process_frame
