@@ -276,13 +276,24 @@ func _run() -> void:
 	check(falling.drop>0.0 and scene.ball_sprites[1].visible and scene.ball_sprites[1].modulate.a>0.9,"ball remains visible during pocket entry")
 	check(not scene.return_sprites[0].visible,"return hidden during drop")
 	var floor_visible := false
+	var opaque_floor := true
+	var opaque_chute := true
+	var saw_lip := false
+	var floor_frames := 0
 	for tick in range(180):
 		scene._process(1.0/60.0)
 		if falling.drop_stage==1:
+			floor_frames += 1
 			floor_visible = floor_visible or scene.ball_sprites[1].visible
+			opaque_floor = opaque_floor and scene.ball_sprites[1].modulate.a>0.999
+		if falling.drop_stage==2 and falling.drop>0.0:
+			opaque_chute = opaque_chute and scene.ball_sprites[1].modulate.a>0.999
+			var clip: Vector3 = scene.ball_sprites[1].material.get_shader_parameter("chute_clip")
+			saw_lip = saw_lip or absf(clip.z)<0.9
 		if falling.drop<=0.0:
 			break
-	check(floor_visible,"ball remains visible while bouncing and rolling inside pocket")
+	check(floor_visible and floor_frames>=8,"ball remains visibly inside pocket across multiple frames")
+	check(opaque_floor and opaque_chute and saw_lip,"chute hides opaque ball by slate geometry instead of fading")
 	check(not scene.ball_sprites[1].visible and not scene.return_sprites[0].visible and scene.sim.return_numbers==[falling.number],"ball enters chute before return starts")
 	for tick in range(120):
 		scene._process(1.0/60.0)
