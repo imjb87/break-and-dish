@@ -56,8 +56,10 @@ void fragment(){
 		base=mix(base,vec3(0.025,0.03,0.035),1.0-smoothstep(edge-0.009,edge+0.012,rr));
 	}
 
-	ALBEDO=base*0.76;
-	ROUGHNESS=0.24;
+	// Clear resin has more body contrast toward the silhouette.
+	float body=0.62+0.30*smoothstep(0.0,0.93,max(0.0,n.z));
+	ALBEDO=base*body;
+	ROUGHNESS=0.19;
 	METALLIC=0.0;
 	SPECULAR=0.36;
 	// Fixed overhead strip reflection; the direct illumination and shadows
@@ -68,5 +70,5 @@ void fragment(){
 	float light=(1.0-smoothstep(0.01,0.08,length(box)))*smoothstep(0.35,0.65,ray.z);
 	float fill=exp(-dot((ray.xy-vec2(0.42,-0.28))*vec2(5.0,14.0),(ray.xy-vec2(0.42,-0.28))*vec2(5.0,14.0)))*max(0.0,ray.z);
 	float rim=pow(1.0-max(0.0,n.z),3.0);
-	EMISSION=vec3(0.88,0.86,0.82)*(light*0.27+fill*0.08)+vec3(0.012,0.056,0.063)*rim;
+	EMISSION=vec3(0.88,0.86,0.82)*(light*0.40+fill*0.12)+vec3(0.012,0.056,0.063)*rim;
 }
