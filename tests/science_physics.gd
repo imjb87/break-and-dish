@@ -196,6 +196,13 @@ func _initialize() -> void:
 		saw_chute = saw_chute or falling.drop_stage==2
 	check(saw_floor and saw_chute,"ball hits liner floor before entering chute")
 	check(falling.drop<=0.0 and absf(falling.drop_depth-Physics.DROP_DEPTH)<0.01 and sim.pocketed_numbers==[falling.number],"only completed chute descent commits the pot")
+	# Slate throat geometry must meet the actual jaw chord.
+	var corner_centre: Vector2 = sim.pockets[0]
+	var corner_inward: Vector2 = Physics._pocket_inward(corner_centre)
+	var jaw_a: Vector2 = Physics.CORNER_LONG[-1]-corner_centre
+	var jaw_b: Vector2 = Physics.CORNER_SHORT[-1]-corner_centre
+	check(absf(jaw_a.dot(corner_inward)-Physics.CORNER_THROAT_JAW_DEPTH)<0.001 and absf(jaw_b.dot(corner_inward)-Physics.CORNER_THROAT_JAW_DEPTH)<0.001 and absf(absf(jaw_a.dot(corner_inward.orthogonal()))-Physics.CORNER_THROAT_HALF_WIDTH)<0.001,"corner slate recess meets actual jaw tips")
+	check(Physics.corner_throat_recess(corner_centre+corner_inward*20.0,corner_centre)>0.0 and Physics.corner_throat_recess(corner_centre+corner_inward*30.0,corner_centre)==0.0,"corner recess has bounded shallow extent")
 	# Reproduce the low-speed approach at every real throat, rather than
 	# starting the drop already inside the well. Both ball sizes must
 	# stay supported while their centres are outside the aperture.
@@ -219,8 +226,7 @@ func _initialize() -> void:
 					sim.advance(Physics.STEP)
 					gentle_entered = gentle_entered or gentle.drop>0.0
 					if gentle.drop>0.0 and gentle.drop_stage==0 and gentle.pos.distance_to(centre)>Physics.pocket_centre_limit(gentle) and (gentle.pos-centre).dot(inward)>0.0 and gentle.drop_velocity.dot(gentle.pos-centre)<=0.0:
-						var gap := clampf(Physics.pocket_opening(centre)-gentle.pos.distance_to(centre),0.0,gentle.radius)
-						var bound: float = gentle.radius-sqrt(maxf(0.0,gentle.radius*gentle.radius-gap*gap))
+						var bound: float = Physics.pocket_support_depth(gentle.pos,centre,gentle.radius)
 						supported = supported and gentle.drop_depth<=bound+0.1
 					gentle_chute = gentle_chute or gentle.drop_stage==2
 					if gentle_entered and gentle.drop<=0.0:
