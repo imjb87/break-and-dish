@@ -67,6 +67,10 @@ class Ball extends RefCounted:
 	var pos: Vector2
 	var previous_pos: Vector2
 	var vel := Vector2.ZERO
+	# State at the start of the current physics substep for swept impacts.
+	var start_vel := Vector2.ZERO
+	var start_roll := Vector2.ZERO
+	var start_side := 0.0
 	var radius: float
 	var mass: float
 	var active := true
@@ -340,6 +344,9 @@ func _integrate(dt: float) -> void:
 					var axis := Vector3(-motion.y,motion.x,0.0).normalized()
 					ball.orientation = (Basis(axis,motion.length()/ball.radius)*ball.orientation).orthonormalized()
 			continue
+		ball.start_vel = ball.vel
+		ball.start_roll = ball.roll
+		ball.start_side = ball.side
 		if ball.vel == Vector2.ZERO and ball.roll == Vector2.ZERO and (not physical_contacts or absf(ball.side)<=0.01):
 			continue
 		var displacement := ball.vel*dt
@@ -583,6 +590,32 @@ func _collide(i: int,j: int,dt: float,first_iteration: bool) -> void:
 		var correction := normal*(minimum-dist+0.001)/inv_sum
 		a.pos -= correction/a.mass
 		b.pos += correction/b.mass
+	# The swept contact happens before the end of the substep. Restore
+	# angular and linear state at impact so cloth drag is not applied twice
+	# or to the wrong ball after a collision.
+	var free_a := a.pos-a.previous_pos
+	var free_b := b.pos-b.previous_pos
+	var impact_a := Vector2.ZERO
+	var impact_b := Vector2.ZERO
+	if physical_contacts and time_fraction>=0.0:
+		var end_a := [a.vel,a.roll,a.side]
+		var end_b := [b.vel,b.roll,b.side]
+		a.vel = a.start_vel
+		a.roll = a.start_roll
+		a.side = a.start_side
+		b.vel = b.start_vel
+		b.roll = b.start_roll
+		b.side = b.start_side
+		impact_a = _cloth_step(a,dt*time_fraction)
+		impact_b = _cloth_step(b,dt*time_fraction)
+		if (b.vel-a.vel).dot(normal)>=0.0:
+			a.vel = end_a[0]
+			a.roll = end_a[1]
+			a.side = end_a[2]
+			b.vel = end_b[0]
+			b.roll = end_b[1]
+			b.side = end_b[2]
+			return
 	var relative := (b.vel-a.vel).dot(normal)
 	if relative>=0.0:
 		return
@@ -598,8 +631,18 @@ func _collide(i: int,j: int,dt: float,first_iteration: bool) -> void:
 		_ball_friction(a,b,normal,impulse)
 	if time_fraction>=0.0:
 		var remaining := dt*(1.0-time_fraction)
-		a.pos += a.vel*remaining
-		b.pos += b.vel*remaining
+		if physical_contacts:
+			var after_a := _cloth_step(a,remaining)
+			var after_b := _cloth_step(b,remaining)
+			a.pos += after_a
+			b.pos += after_b
+			if a.kind==Kind.WHITE:
+				shot_distance += impact_a.length()+after_a.length()-free_a.length()
+			if b.kind==Kind.WHITE:
+				shot_distance += impact_b.length()+after_b.length()-free_b.length()
+		else:
+			a.pos += a.vel*remaining
+			b.pos += b.vel*remaining
 	contact_mask |= mask
 	if i==0 and first_contact==-1:
 		first_contact = j
