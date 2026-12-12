@@ -468,8 +468,7 @@ func _draw() -> void:
 	for ball in sim.balls:
 		if ball.active:
 			_ball_shadow(sim.render_position(ball),ball.radius,1.0)
-		elif ball.drop>0.0:
-			_ball_shadow(ball.pos,ball.radius,1.0-smoothstep(0.0,ball.radius,ball.drop_depth))
+		# A descending ball cannot cast its normal bed shadow through the slate.
 	_hud()
 	if editor_mode and selected_number>=0 and gesture=="editor_place" and AIM_RECT.has_point(previous):
 		draw_circle(previous,Physics.RADIUS,Color(1.0,1.0,1.0,0.4),false,2.0,true)
@@ -511,7 +510,10 @@ func _sphere(sprite: Sprite2D,p: Vector2,r: float,kind: int,number: int,rotation
 	material.set_shader_parameter("axis_y",rotation.y)
 	material.set_shader_parameter("axis_z",rotation.z)
 	material.set_shader_parameter("pocket_clip",Vector3(0.0,0.0,-1.0))
-	material.set_shader_parameter("pocket_occlusion",0.0)
+	material.set_shader_parameter("pocket_slate_plane",2.0)
+	material.set_shader_parameter("pocket_mouth",Vector2.ZERO)
+	material.set_shader_parameter("pocket_mouth_width",0.0)
+	material.set_shader_parameter("pocket_allow_mouth",false)
 	material.set_shader_parameter("chute_clip",Vector3(0.0,0.0,2.0))
 	sprite.show()
 
@@ -546,9 +548,14 @@ func _sync_spheres() -> void:
 			var clip_offset: Vector2 = (ball.pos-ball.drop_target)/(apparent_radius+0.5)
 			var opening_radius := Physics.pocket_opening(ball.drop_target)
 			material.set_shader_parameter("pocket_clip",Vector3(clip_offset.x,clip_offset.y,opening_radius/(apparent_radius+0.5)))
-			material.set_shader_parameter("pocket_occlusion",smoothstep(0.0,ball.radius,depth))
+			var inward := Physics._pocket_inward(ball.drop_target)
+			var mouth_width: float = Physics.SIDE_GATE+ball.radius if absf(ball.drop_target.x-Physics.CENTRE.x)<1.0 else opening_radius*0.68
+			var above_mouth: bool = ball.drop_stage==0 and (ball.drop_wall_hits==0 or ball.drop_depth<=0.0) and depth<ball.radius*2.0
+			material.set_shader_parameter("pocket_slate_plane",depth/ball.radius-1.0)
+			material.set_shader_parameter("pocket_mouth",inward)
+			material.set_shader_parameter("pocket_mouth_width",mouth_width/(apparent_radius+0.5))
+			material.set_shader_parameter("pocket_allow_mouth",above_mouth)
 			if ball.drop_stage==2:
-				var inward := Physics._pocket_inward(ball.drop_target)
 				var lip: float = (opening_radius*0.82-(ball.pos-ball.drop_target).dot(inward))/(apparent_radius+0.5)
 				material.set_shader_parameter("chute_clip",Vector3(inward.x,inward.y,lip))
 		else:
