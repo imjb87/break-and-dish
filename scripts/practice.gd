@@ -465,6 +465,7 @@ func _draw() -> void:
 	if not editor_mode:
 		draw_texture_rect_region(UI_TEXTURE,Rect2(-80,0,1440,54),Rect2(0,0,UI_TEXTURE.get_width(),UI_TEXTURE.get_height()*76.0/720.0))
 	_draw_return()
+	_draw_cue_shadow()
 	for ball in sim.balls:
 		if ball.active:
 			_ball_shadow(sim.render_position(ball),ball.radius,1.0)
@@ -483,6 +484,38 @@ func _draw() -> void:
 	if show_diagnostics and not spin_open:
 		_label(Vector2(180,674),"%d FPS  •  %.1f ms  •  slow %d" % [Engine.get_frames_per_second(),frame_ms,slow_frames],15)
 		_label(Vector2(180,692),"%.0f%% / %.2f lengths / %.2fs" % [sim.last_power*100.0,sim.shot_distance/960.0,sim.shot_time],12)
+
+# Project the elevated cue onto the bed, clipped to the playing rectangle.
+# Soft layered penumbra; no shadow over the UI or through a pocket.
+func _draw_cue_shadow() -> void:
+	if sim.moving() or not sim.balls[0].active or placing or gesture=="white_drag" or spin_open:
+		return
+	var dir := Vector2.from_angle(angle)
+	var tip: Vector2 = sim.balls[0].pos-dir*(Physics.WHITE_RADIUS+(6.0 if stroke_left<=0.0 else 0.0)+power*240.0)
+	var a := tip+Vector2(3.0,4.0)
+	var b := tip-dir*CUE_LENGTH+Vector2(8.0,11.0)
+	var d := b-a
+	var low := 0.0
+	var high := 1.0
+	var inset := 7.0
+	for axis in range(2):
+		var mn := (Physics.LEFT if axis==0 else Physics.TOP)+inset
+		var mx := (Physics.RIGHT if axis==0 else Physics.BOTTOM)-inset
+		if absf(d[axis])<0.00001:
+			if a[axis]<mn or a[axis]>mx:
+				return
+		else:
+			var t0 := (mn-a[axis])/d[axis]
+			var t1 := (mx-a[axis])/d[axis]
+			low = maxf(low,minf(t0,t1))
+			high = minf(high,maxf(t0,t1))
+	if high<=low:
+		return
+	var start := a+d*low
+	var finish := a+d*high
+	draw_line(start,finish,Color(0.025,0.06,0.075,0.07),13.0,true)
+	draw_line(start,finish,Color(0.025,0.06,0.075,0.10),9.0,true)
+	draw_line(start,finish,Color(0.025,0.06,0.075,0.15),5.0,true)
 
 func _draw_return() -> void:
 	draw_texture_rect(RETURN_TEXTURE,Rect2(290,664,700,44),false)
@@ -598,8 +631,12 @@ func _sync_spheres() -> void:
 			yellow_index += 1
 
 func _ball_shadow(p: Vector2,r: float,opacity: float) -> void:
-	var size := Vector2.ONE*r*2.0
-	draw_texture_rect(BALL_SHADOW,Rect2(p-size*0.61+Vector2(r*0.17,r*0.24),size*1.22),false,Color(1,1,1,opacity))
+	# Broad penumbra follows the common upper-left light; the tight,
+	# centred contact patch anchors the sphere to the cloth.
+	var broad := Vector2(r*2.65,r*2.42)
+	var contact := Vector2(r*1.45,r*1.25)
+	draw_texture_rect(BALL_SHADOW,Rect2(p+Vector2(r*0.26,r*0.34)-broad*0.5,broad),false,Color(1,1,1,opacity*0.72))
+	draw_texture_rect(BALL_SHADOW,Rect2(p+Vector2(r*0.05,r*0.12)-contact*0.5,contact),false,Color(1,1,1,opacity))
 
 func _draw_background() -> void:
 	background_layer.draw_texture_rect(BACKGROUND_TEXTURE,Rect2(-position,screen_size),false)
@@ -613,6 +650,7 @@ func _make_cloth_grain() -> void:
 		for x in range(128):
 			var v := rng.randf()
 			image.set_pixel(x,y,Color(v,v,v))
+	image.generate_mipmaps()
 	cloth_grain = ImageTexture.create_from_image(image)
 
 func _ball(p: Vector2,r: float,kind: int,rotation: Basis=Basis.IDENTITY,opacity: float=1.0) -> void:
