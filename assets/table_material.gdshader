@@ -5,6 +5,10 @@ void fragment(){
 	vec4 c=texture(TEXTURE,UV);
 	vec2 p=UV*vec2(1280.0,720.0);
 	float pigment=smoothstep(0.10,0.22,min(c.g,c.b)-c.r);
+	vec2 corner_local=vec2(p.x<640.0?p.x-145.0:1135.0-p.x,p.y<372.0?p.y-117.0:627.0-p.y);
+	float corner_r=length(corner_local);
+	float lip=step(0.0,corner_local.x)*step(0.0,corner_local.y)*step(24.0,corner_r)*(1.0-smoothstep(24.0,30.265492,corner_r))*step(0.5,pigment);
+	c.rgb*=1.0-0.40*lip;
 	float inside=step(141.0,p.x)*step(p.x,1139.0)*step(110.0,p.y)*step(p.y,634.0);
 	float fine=texture(grain,p/128.0).r-0.5;
 	float fibre=texture(grain,(p+vec2(37.0,19.0))/vec2(220.0,46.0)).r-0.5;
