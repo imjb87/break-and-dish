@@ -237,7 +237,14 @@ func sync(scene) -> void:
 	cue.visible = not scene.sim.moving() and scene.sim.balls[0].active and not scene.placing and scene.gesture!="white_drag" and not scene.spin_open
 	var backwards := Vector3(-dir.x,0,-dir.y)
 	var sideways := Vector3(dir.y,0,-dir.x)
-	cue.transform = Transform3D(Basis(sideways,backwards,sideways.cross(backwards)),point(tip,Physics.WHITE_RADIUS))
+	# Orthographic aiming: draw the cue above all ball silhouettes, while
+	# keeping the projected tip and shot mechanics exactly unchanged.
+	cue.transform = Transform3D(Basis(sideways,backwards,sideways.cross(backwards)),point(tip,Physics.RADIUS*2.0+1.0))
+	var cue_material := cue.material_override as ShaderMaterial
+	var left_shift: float = scene.side_left_delta-scene.controls_slide*(scene.screen_size.x*0.12+75.0)
+	var right_shift: float = scene.side_right_delta+scene.controls_slide*(scene.screen_size.x*0.12+75.0)
+	cue_material.set_shader_parameter("power_mask",Vector4(-34.0+left_shift,174.0,18.0+left_shift,576.0))
+	cue_material.set_shader_parameter("wheel_mask",Vector4(1260.0+right_shift,151.0,1332.0+right_shift,591.0))
 	surface.set_shader_parameter("break_wash",scene._break_zone_visible())
 	surface.set_shader_parameter("pickup",scene._white_pickup_visible())
 	surface.set_shader_parameter("pickup_position",scene.sim.balls[0].pos)
