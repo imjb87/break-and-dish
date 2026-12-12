@@ -17,6 +17,7 @@ const SLIDE := 600.0
 # Spin response is independent of the established linear shot-power curve.
 const DRAW_GAIN := 2.70
 const FOLLOW_GAIN := 2.50
+const VERTICAL_SPIN_GRIP := 0.38
 const SIDE_GAIN := 1.0
 const SIDE_DECAY := 90.0
 const SIDE_CUSHION_TRANSFER := 0.25
@@ -83,6 +84,7 @@ var sliding_rail_loss := true
 var continuous_contacts := true
 # Legacy coefficients retained only for the controlled spin regression fixture.
 var enhanced_spin := true
+var shot_vertical_tip := 0.0
 var contact_mask := 0
 var pocketed_balls: Array[int] = []
 var pocketed_numbers: Array[int] = []
@@ -148,6 +150,7 @@ func rack() -> void:
 	_clear_shot()
 
 func _clear_shot() -> void:
+	shot_vertical_tip = 0.0
 	first_contact = -1
 	potted.clear()
 	escaped.clear()
@@ -171,6 +174,7 @@ func strike(direction: Vector2, power: float, spin: Vector2 = Vector2.ZERO) -> b
 	var speed := shot_speed(power)
 	balls[0].vel = direction.normalized()*speed
 	var tip := spin.limit_length(0.87)
+	shot_vertical_tip = tip.y
 	var vertical_gain := (DRAW_GAIN if tip.y>0.0 else FOLLOW_GAIN) if enhanced_spin else 2.05
 	balls[0].roll = direction.normalized()*speed*(-tip.y*vertical_gain)
 	balls[0].side = tip.x*speed*(SIDE_GAIN if enhanced_spin else 0.85)
@@ -309,7 +313,13 @@ func _integrate(dt: float) -> void:
 		ball.pos += displacement
 		var slip := ball.vel-ball.roll
 		if slip.length()>1.0:
-			var change := slip.limit_length(SLIDE*dt)
+			var grip := SLIDE
+			# A deliberate draw/follow shot couples its residual spin into
+			# translation more strongly after the object-ball contact. The
+			# calibrated centre-ball and pre-contact responses stay unchanged.
+			if enhanced_spin and ball.kind==Kind.WHITE and first_contact>=1:
+				grip *= 1.0+VERTICAL_SPIN_GRIP*absf(shot_vertical_tip)/0.87
+			var change := slip.limit_length(grip*dt)
 			change = change.limit_length(slip.length()/3.5)
 			ball.vel -= change
 			ball.roll += change*2.5
