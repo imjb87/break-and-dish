@@ -86,9 +86,16 @@ func setup(sim,grain: Texture2D,cue_length: float) -> void:
 		for flip_y in [false,true]:
 			_cushion(top,flip_x,flip_y,false)
 		_cushion(left,flip_x,false,true)
-	var liner := ShaderMaterial.new()
-	liner.shader = WELL_SHADER
+	var dark := StandardMaterial3D.new()
+	dark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dark.albedo_color = Color("#030405")
 	for pocket in sim.pockets:
+		var liner := ShaderMaterial.new()
+		liner.shader = WELL_SHADER
+		liner.set_shader_parameter("outlet_direction",Physics._pocket_inward(pocket))
+		liner.set_shader_parameter("floor_depth_m",Physics.POCKET_FLOOR_DEPTH*S)
+		liner.set_shader_parameter("outlet_offset_m",(Physics.pocket_opening(pocket)-Physics.RADIUS-0.5)*0.80*S)
+		liner.set_shader_parameter("outlet_radius_m",(Physics.RADIUS+0.8)*S)
 		var cylinder := CylinderMesh.new()
 		cylinder.top_radius = Physics.pocket_opening(pocket)*S
 		cylinder.bottom_radius = cylinder.top_radius
@@ -101,6 +108,16 @@ func setup(sim,grain: Texture2D,cue_length: float) -> void:
 		well.position = point(pocket,-Physics.POCKET_FLOOR_DEPTH*0.5)
 		well.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		wells.append(well)
+		# The outlet opens into a dark channel rather than a transparent
+		# hole through the whole scene. The backing sits below all ball travel.
+		var backing := CylinderMesh.new()
+		backing.top_radius = cylinder.top_radius
+		backing.bottom_radius = cylinder.top_radius
+		backing.height = 0.002
+		backing.radial_segments = 48
+		var backing_mesh := _mesh(backing,dark)
+		backing_mesh.position = point(pocket,-Physics.DROP_DEPTH-2.0)
+		backing_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var sphere := SphereMesh.new()
 	sphere.radius = 1.0
 	sphere.height = 2.0
@@ -210,6 +227,8 @@ func sync(scene) -> void:
 		var material := mesh.material_override as ShaderMaterial
 		material.set_shader_parameter("ball_kind",ball.kind)
 		material.set_shader_parameter("ball_number",float(ball.number))
+		material.set_shader_parameter("pocket_depth",maxf(0.0,depth))
+		material.set_shader_parameter("pocket_floor_depth",Physics.POCKET_FLOOR_DEPTH)
 		material.set_shader_parameter("axis_x",ball.orientation.x)
 		material.set_shader_parameter("axis_y",ball.orientation.y)
 		material.set_shader_parameter("axis_z",ball.orientation.z)
