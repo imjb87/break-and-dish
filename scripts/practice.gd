@@ -88,6 +88,8 @@ var hud_sprites: Array[Sprite2D] = []
 var spin_layer: Node2D
 var guide_layer: Node2D
 var cue_layer: Node2D
+var hand_layer: Node2D
+const HAND_TEXTURE = preload("res://assets/ball_in_hand.svg")
 var editor_mode := true
 var palette_yellow := false
 var selected_number := -1
@@ -133,6 +135,10 @@ func _ready() -> void:
 	cue_layer.z_index = 2
 	add_child(cue_layer)
 	cue_layer.draw.connect(_aim)
+	hand_layer = Node2D.new()
+	hand_layer.z_index = 3
+	add_child(hand_layer)
+	hand_layer.draw.connect(_draw_hand)
 	spin_layer = Node2D.new()
 	spin_layer.z_index = 3
 	add_child(spin_layer)
@@ -218,6 +224,7 @@ func _process(delta: float) -> void:
 		_sync_spheres()
 		guide_layer.queue_redraw()
 		cue_layer.queue_redraw()
+		hand_layer.queue_redraw()
 		spin_layer.queue_redraw()
 		queue_redraw()
 		dirty = false
@@ -466,6 +473,7 @@ func _draw() -> void:
 		return
 	if not editor_mode:
 		draw_texture_rect_region(UI_TEXTURE,Rect2(-80,0,1440,54),Rect2(0,0,UI_TEXTURE.get_width(),UI_TEXTURE.get_height()*76.0/720.0))
+	_draw_break_zone()
 	_draw_return()
 	_draw_cue_shadow()
 	for ball in sim.balls:
@@ -479,13 +487,41 @@ func _draw() -> void:
 		_label(Vector2(447,641),"Tap to place the white",17)
 		if gesture == "place":
 			draw_circle(previous,Physics.WHITE_RADIUS,Color(1,1,1,0.65) if sim.can_place_white(previous) else Color(1,0.2,0.2,0.6))
-	elif not sim.moving() and sim.balls[0].active and (break_placement or ball_in_hand):
-		var white_position: Vector2 = sim.balls[0].pos
-		var radius := Physics.WHITE_RADIUS+5.0
-		draw_arc(white_position,radius,0.0,TAU,48,Color(1,1,1,0.55),1.5,true)
 	if show_diagnostics and not spin_open:
 		_label(Vector2(180,674),"%d FPS  •  %.1f ms  •  slow %d" % [Engine.get_frames_per_second(),frame_ms,slow_frames],15)
 		_label(Vector2(180,692),"%.0f%% / %.2f lengths / %.2fs" % [sim.last_power*100.0,sim.shot_distance/960.0,sim.shot_time],12)
+
+# Break placement remains active until a shot is actually struck.
+func _placement_available() -> bool:
+	return (break_placement or ball_in_hand) and sim.balls[0].active and not sim.moving() and stroke_left<=0.0 and not placing and not spin_open and spin_tween<0.01 and selected_number<0
+
+func _hand_visible() -> bool:
+	return _placement_available() and pointer==-2
+
+func _break_zone_visible() -> bool:
+	return break_placement and _placement_available()
+
+func _break_zone() -> Rect2:
+	# The centre of the white is constrained to these limits by _drag.
+	var r := Physics.WHITE_RADIUS+0.01
+	return Rect2(Physics.LEFT+r,Physics.TOP+r,Physics.BAULK-Physics.LEFT-r,Physics.BOTTOM-Physics.TOP-2.0*r)
+
+func _draw_break_zone() -> void:
+	if not _break_zone_visible():
+		return
+	var zone := _break_zone()
+	# A light translucent wash preserves the cloth fibres and ball shadows.
+	draw_rect(zone,Color(0.78,0.96,1.0,0.095))
+	draw_rect(zone,Color(0.8,0.97,1.0,0.28),false,1.0)
+	draw_line(Vector2(zone.end.x,zone.position.y),zone.end,Color(0.85,0.98,1.0,0.72),1.6,true)
+
+func _draw_hand() -> void:
+	if not _hand_visible():
+		return
+	var p: Vector2 = sim.balls[0].pos
+	# Fingertip points at the white centre; palm stays within the
+	# existing drag hit radius. Fixed screen orientation like a cursor.
+	hand_layer.draw_texture_rect(HAND_TEXTURE,Rect2(p+Vector2(-4,-5),Vector2(30,30)),false)
 
 # Project the elevated cue onto the bed, clipped to the playing rectangle.
 # Soft layered penumbra; no shadow over the UI or through a pocket.
