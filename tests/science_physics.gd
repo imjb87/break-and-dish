@@ -326,7 +326,7 @@ func _initialize() -> void:
 	var rail_dir := Vector2(-1000.0,300.0).normalized()
 	var hit_first: Vector4 = sim._rail_hit(rail_start,rail_dir,20.0,rail_ball.radius)
 	check(hit_first.z>=0.0 and hit_first.w==0.0 and Vector2(hit_first.x,hit_first.y).dot(Vector2.RIGHT)>0.999,"short straight cushion wins over neighbouring jaw")
-	var rebound_ok := true
+	var short_rail_rebound_ok := true
 	for mirror_x in [false,true]:
 		for mirror_y in [false,true]:
 			for shot_speed in [500.0,1100.0,1800.0]:
@@ -343,12 +343,12 @@ func _initialize() -> void:
 					sim.advance(Physics.STEP)
 					if sim.white_rail_hits>0:
 						break
-				rebound_ok = rebound_ok and sim.white_rail_hits>0 and rail_ball.vel.x*sign_x>shot_speed*0.40
+				short_rail_rebound_ok = short_rail_rebound_ok and sim.white_rail_hits>0 and rail_ball.vel.x*sign_x>shot_speed*0.40
 				for tick in range(24):
 					sim.advance(Physics.STEP)
 				var clearance: float = rail_ball.pos.x-Physics.LEFT-rail_ball.radius if not mirror_x else Physics.RIGHT-rail_ball.pos.x-rail_ball.radius
-				rebound_ok = rebound_ok and clearance>8.0 and rail_ball.active
-	check(rebound_ok,"12 mirrored short-rail shots rebound away from cushion instead of running along it")
+				short_rail_rebound_ok = short_rail_rebound_ok and clearance>8.0 and rail_ball.active
+	check(short_rail_rebound_ok,"12 mirrored short-rail shots rebound away from cushion instead of running along it")
 	# Approximate the complete two-rail trajectory observed at t=0 to
 	# t=0.35s. Video supplies planar position/velocity, not angular state.
 	var replay_ok := true
