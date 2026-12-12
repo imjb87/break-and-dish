@@ -4,7 +4,12 @@ uniform sampler2D numbers : filter_linear, repeat_disable;
 uniform int ball_kind = 0;
 uniform float ball_number = 0.0;
 uniform vec3 pocket_clip = vec3(0.0,0.0,-1.0);
-uniform float pocket_occlusion = 0.0;
+// In ball radii: height of the slate plane relative to the sphere centre.
+uniform float pocket_slate_plane = 2.0;
+// Only an entering or legitimately rebounding ball can project over the mouth.
+uniform vec2 pocket_mouth = vec2(0.0);
+uniform float pocket_mouth_width = 0.0;
+uniform bool pocket_allow_mouth = false;
 // Screen-space half plane of the opaque slate lip; disabled by default.
 uniform vec3 chute_clip = vec3(0.0,0.0,2.0);
 uniform vec3 axis_x = vec3(1.0,0.0,0.0);
@@ -79,9 +84,19 @@ void fragment(){
 	color+=vec3(1.0,0.98,0.94)*(0.76*strip1+0.62*strip2+0.64*glint+0.055*ambient_gloss);
 	float alpha=(1.0-smoothstep(0.94,1.0,d))*tint.a;
 	if(pocket_clip.z>0.0){
-		float edge=length(q+pocket_clip.xy);
-		float visible=1.0-smoothstep(pocket_clip.z-0.035,pocket_clip.z+0.035,edge);
-		alpha*=mix(1.0,visible,pocket_occlusion);
+		vec2 p=q+pocket_clip.xy;
+		float edge=length(p);
+		float aperture=1.0-smoothstep(pocket_clip.z-0.015,pocket_clip.z+0.015,edge);
+		// The opening is a solid mask, not a depth-weighted opacity blend.
+		// During entry/rejection only, permit the part of the sphere above
+		// the slate through the inward-facing mouth corridor.
+		float above= smoothstep(pocket_slate_plane-0.015,pocket_slate_plane+0.015,n.z);
+		float mouth=0.0;
+		if(pocket_allow_mouth){
+			float lateral=abs(dot(p,vec2(-pocket_mouth.y,pocket_mouth.x)));
+			mouth=step(0.0,dot(p,pocket_mouth))*(1.0-smoothstep(pocket_mouth_width-0.015,pocket_mouth_width+0.015,lateral))*above;
+		}
+		alpha*=max(aperture,mouth);
 	}
 	alpha *= 1.0-smoothstep(chute_clip.z-0.025,chute_clip.z+0.025,dot(q,chute_clip.xy));
 	COLOR=vec4(color*tint.rgb,alpha);
