@@ -206,11 +206,11 @@ func _run() -> void:
 	scene._reset()
 	scene.editor_mode = true
 	scene.sim.empty_table()
-	scene._begin(0,Vector2(154,65))
+	scene._begin(0,Vector2(154,34.2))
 	scene._drag(0,Vector2(520,260))
 	scene._end(0,Vector2(520,260),false)
 	check(scene.sim.balls[1].active and scene.sim.balls[1].pos.distance_to(Vector2(520,260))<0.01,"creator palette drag places selected ball")
-	scene._begin(0,Vector2(840+40,65))
+	scene._begin(0,Vector2(840+40,35))
 	check(not scene.sim.balls[1].active,"creator clear removes object balls")
 	scene._begin(0,scene.WHITE_SETUP_RECT.get_center())
 	check(scene.placing,"creator white setup activates placement")
@@ -302,7 +302,7 @@ func _run() -> void:
 	check(scene.return_sprites[0].visible and scene.return_progress[0]>=0.0 and scene.return_progress[0]<0.5,"delayed return starts rolling rather than appearing at destination")
 	for tick in range(120):
 		scene._process(1.0/60.0)
-	check(scene.return_progress[0]>=1.0 and scene.return_sprites[0].position.distance_to(Vector2(986.0-Physics.RADIUS,694.0))<0.01,"return completes at tray destination")
+	check(scene.return_progress[0]>=1.0 and scene.return_sprites[0].position.distance_to(Vector2(986.0-Physics.RADIUS,686.0))<0.01,"return completes at tray destination")
 	# Exact right edge and tangent packing for mixed white/object ball sizes.
 	scene.sim.return_numbers.assign([1,0,9])
 	var first: Vector2 = scene._return_destination(0)
