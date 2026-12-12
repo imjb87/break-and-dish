@@ -63,13 +63,13 @@ func _initialize() -> void:
 	# Exercise actual cushion impacts, with identical incoming rolling state.
 	# Firm hits should preserve a greater proportion of normal velocity.
 	var previous_ratio := -1.0
-	for speed in [30.0,60.0,150.0,400.0,900.0]:
+	for speed in [30.0,60.0,150.0,400.0,900.0,1500.0,2200.0]:
 		var ratio := cushion_ratio(speed)
 		print("CUSHION SPEED ",speed," normal rebound ratio ",ratio)
 		if ratio<=0.0 or ratio>=1.0 or ratio<previous_ratio-0.015:
 			failures += 1
 		previous_ratio = ratio
-	if cushion_ratio(900.0)-cushion_ratio(30.0)<0.10:
+	if cushion_ratio(2200.0)-cushion_ratio(30.0)<0.15 or cushion_ratio(2200.0)-cushion_ratio(400.0)<0.04:
 		failures += 1
 	sim.rack()
 	sim.strike(Vector2.RIGHT,1.0)
