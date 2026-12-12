@@ -26,7 +26,12 @@ const CUSHION_MU := 0.14
 const INERTIA_FACTOR := 0.4
 const MAX_TIP_OFFSET := 0.50
 const CUSHION_HEIGHT_RATIO := 0.18
-const EFFECTIVE_RAIL_E := 0.82
+# Reference baseline: Mathavan et al. (2010), sec. 3.3, measured
+# effective normal rolling rebound ratio 0.818 on Riley snooker cloth.
+# The reduced impulse model adds a normal component from friction.
+# 0.773 is the fitted impulse coefficient, not a measured Iron Man value.
+const REFERENCE_ROLL_REBOUND := 0.818
+const EFFECTIVE_RAIL_E := 0.773
 const EFFECTIVE_JAW_E := 0.65
 # Spin response is independent of the established linear shot-power curve.
 const DRAW_GAIN := 2.12
@@ -97,6 +102,13 @@ class Ball extends RefCounted:
 	var start_vel := Vector2.ZERO
 	var start_roll := Vector2.ZERO
 	var start_side := 0.0
+	# Most recent uninterrupted travel segment within the substep.
+	# A ball-ball collision may replace the original segment.
+	var jaw_start := Vector2.ZERO
+	var jaw_start_vel := Vector2.ZERO
+	var jaw_start_roll := Vector2.ZERO
+	var jaw_start_side := 0.0
+	var jaw_time := 0.0
 	var radius: float
 	var mass: float
 	var active := true
@@ -416,6 +428,11 @@ func _integrate(dt: float) -> void:
 		ball.start_vel = ball.vel
 		ball.start_roll = ball.roll
 		ball.start_side = ball.side
+		ball.jaw_start = ball.pos
+		ball.jaw_start_vel = ball.vel
+		ball.jaw_start_roll = ball.roll
+		ball.jaw_start_side = ball.side
+		ball.jaw_time = dt
 		if ball.vel == Vector2.ZERO and ball.roll == Vector2.ZERO and (not physical_contacts or absf(ball.side)<=0.01):
 			continue
 		var displacement := ball.vel*dt
@@ -566,6 +583,7 @@ static func _rail_impulse(ball: Ball,n: Vector2,jaw: bool) -> void:
 func _jaw_hit(origin: Vector2,dir: Vector2,distance: float,radius: float) -> Vector3:
 	var best := distance+0.001
 	var normal := Vector2.ZERO
+	var overlap_distance := INF
 	for rail in rails:
 		var edge := rail[1]-rail[0]
 		if absf(edge.x)<0.01 or absf(edge.y)<0.01:
@@ -575,8 +593,12 @@ func _jaw_hit(origin: Vector2,dir: Vector2,distance: float,radius: float) -> Vec
 		if offset.length()>distance+radius:
 			continue
 		if offset.length_squared()<=radius*radius and offset.length_squared()>0.000001 and dir.dot(offset)<-0.00001:
-			best = 0.0
-			normal = offset.normalized()
+			# Adjacent polyline segments share endpoints. Select the closest
+			# feature rather than the last overlapping feature in array order.
+			if offset.length_squared()<overlap_distance:
+				best = 0.0
+				overlap_distance = offset.length_squared()
+				normal = offset.normalized()
 			continue
 		var perpendicular := edge.normalized().orthogonal()
 		for side in [-1.0,1.0]:
@@ -598,10 +620,12 @@ func _jaw_hit(origin: Vector2,dir: Vector2,distance: float,radius: float) -> Vec
 					normal = n
 	return Vector3(normal.x,normal.y,best) if best<=distance and normal!=Vector2.ZERO else Vector3(0,0,-1)
 
-func _sweep_jaws(ball: Ball,dt: float) -> void:
+func _sweep_jaws(ball: Ball,_dt: float) -> void:
 	if ball.pos.y>TOP+55.0 and ball.pos.y<BOTTOM-55.0:
 		return
-	var start := ball.previous_pos
+	if ball.jaw_time<=0.000001:
+		return
+	var start := ball.jaw_start
 	var delta := ball.pos-start
 	var distance := delta.length()
 	if distance<0.000001:
@@ -610,9 +634,21 @@ func _sweep_jaws(ball: Ball,dt: float) -> void:
 	if hit.z<0.0:
 		return
 	var n := Vector2(hit.x,hit.y)
-	# If a ball-ball contact already changed the velocity, ordinary
-	# overlap resolution handles that case rather than replaying an impact.
+	# Restore the actual state at the beginning of this travel segment.
+	# After a ball-ball collision that state is post-impact, not from the
+	# start of the whole substep. This avoids a second, false deflection.
+	var end_vel := ball.vel
+	var end_roll := ball.roll
+	var end_side := ball.side
+	ball.vel = ball.jaw_start_vel
+	ball.roll = ball.jaw_start_roll
+	ball.side = ball.jaw_start_side
+	var impact_time := ball.jaw_time*hit.z/distance
+	_cloth_step(ball,impact_time)
 	if ball.vel.dot(n)>=0.0:
+		ball.vel = end_vel
+		ball.roll = end_roll
+		ball.side = end_side
 		return
 	ball.pos = start+delta/distance*hit.z+n*0.002
 	_rail_impulse(ball,n,true)
@@ -620,26 +656,36 @@ func _sweep_jaws(ball: Ball,dt: float) -> void:
 		white_rail_hits += 1
 	if first_contact!=-1:
 		cushion_after_contact = true
-	# The rest of this substep travels in the reflected direction. The
-	# cloth update already applied the small substep's rolling resistance.
-	var remaining := dt*(1.0-hit.z/distance)
+	var remaining := ball.jaw_time-impact_time
 	for impact in range(4):
-		var travel := ball.vel.length()*remaining
+		if remaining<=0.000001:
+			break
+		var initial_vel := ball.vel
+		var initial_roll := ball.roll
+		var initial_side := ball.side
+		var displacement := _cloth_step(ball,remaining)
+		var travel := displacement.length()
 		if travel<0.000001:
 			break
-		var dir := ball.vel.normalized()
+		var dir := displacement/travel
 		var next := _jaw_hit(ball.pos,dir,travel,ball.radius)
 		if next.z<0.0:
-			ball.pos += dir*travel
+			ball.pos += displacement
 			break
+		ball.vel = initial_vel
+		ball.roll = initial_roll
+		ball.side = initial_side
+		var elapsed := remaining*next.z/travel
+		_cloth_step(ball,elapsed)
 		n = Vector2(next.x,next.y)
 		ball.pos += dir*next.z+n*0.002
-		remaining *= 1.0-next.z/travel
+		remaining -= elapsed
 		if ball.vel.dot(n)>=0.0:
 			break
 		_rail_impulse(ball,n,true)
 		if ball.kind==Kind.WHITE:
 			white_rail_hits += 1
+	ball.jaw_time = 0.0
 
 func _jaw_blocks_capture(ball: Ball,pocket: Vector2) -> bool:
 	# The broad capture gate is only a candidate. Never remove a ball
@@ -982,6 +1028,15 @@ func _collide(i: int,j: int,dt: float,first_iteration: bool) -> void:
 	b.vel += normal*impulse*ib
 	if physical_contacts:
 		_ball_friction(a,b,normal,impulse)
+		# A previous segment must never be replayed using the new velocity.
+		# For overlap-only contacts there is no known remaining travel time.
+		var segment_time := dt*(1.0-time_fraction) if time_fraction>=0.0 else 0.0
+		for body in [a,b]:
+			body.jaw_start = body.pos
+			body.jaw_start_vel = body.vel
+			body.jaw_start_roll = body.roll
+			body.jaw_start_side = body.side
+			body.jaw_time = segment_time
 	if time_fraction>=0.0:
 		var remaining := dt*(1.0-time_fraction)
 		if physical_contacts:
@@ -1007,8 +1062,34 @@ static func cushion_restitution(base: float,normal_speed: float) -> float:
 	var firm := smoothstep(1000.0,CUSHION_FIRM_SPEED,normal_speed)
 	return clampf(base-CUSHION_SOFT_LOSS*soft+CUSHION_FIRM_GAIN*firm,0.0,0.96)
 
+func _physical_cushion_overlap(ball: Ball) -> void:
+	var best := ball.radius*ball.radius
+	var nearest_point := Vector2.ZERO
+	var is_jaw := false
+	for rail in rails:
+		var nearest := Geometry2D.get_closest_point_to_segment(ball.pos,rail[0],rail[1])
+		var squared := ball.pos.distance_squared_to(nearest)
+		if squared<best:
+			best = squared
+			nearest_point = nearest
+			is_jaw = absf(rail[0].x-rail[1].x)>0.01 and absf(rail[0].y-rail[1].y)>0.01
+	if best>=ball.radius*ball.radius:
+		return
+	var dist := sqrt(best)
+	var n := (ball.pos-nearest_point)/dist if dist>0.00001 else (CENTRE-nearest_point).normalized()
+	ball.pos += n*(ball.radius-dist+0.001)
+	if ball.vel.dot(n)<0.0:
+		_rail_impulse(ball,n,is_jaw)
+		if ball.kind==Kind.WHITE:
+			white_rail_hits += 1
+		if first_contact!=-1:
+			cushion_after_contact = true
+
 func _cushions(ball: Ball) -> void:
 	if ball.pos.x>LEFT+ball.radius and ball.pos.x<RIGHT-ball.radius and ball.pos.y>TOP+ball.radius and ball.pos.y<BOTTOM-ball.radius:
+		return
+	if physical_contacts:
+		_physical_cushion_overlap(ball)
 		return
 	for rail in rails:
 		var nearest := Geometry2D.get_closest_point_to_segment(ball.pos,rail[0],rail[1])
