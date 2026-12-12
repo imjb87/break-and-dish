@@ -25,9 +25,10 @@ static func setup(sim: Physics) -> Vector2:
 	object.previous_pos = object.pos
 	return direction
 
-func measure(continuous: bool) -> Dictionary:
+func measure(continuous: bool,physical: bool=false) -> Dictionary:
 	var sim := Physics.new()
 	sim.continuous_contacts = continuous
+	sim.physical_contacts = physical
 	var direction := setup(sim)
 	sim.strike(direction,1.0)
 	var tick := 0
@@ -48,10 +49,12 @@ func measure(continuous: bool) -> Dictionary:
 func _initialize() -> void:
 	var old := measure(false)
 	var new := measure(true)
+	var physical := measure(true,true)
+	print("PHYSICAL FULL REPLAY RMSE ",physical.rmse," pots ",physical.pots," contact ",physical.first_contact)
 	print("FULL REPLAY old RMSE ",old.rmse," new RMSE ",new.rmse," / 731 reference px")
 	print("FULL REPLAY old pots ",old.pots," new pots ",new.pots," first contact ",new.first_contact," rail hits ",new.rail_contacts)
 	var file := FileAccess.open("user://full_replay.json",FileAccess.WRITE)
-	file.store_string(JSON.stringify({"observed":REFERENCE,"old":old,"new":new}))
+	file.store_string(JSON.stringify({"observed":REFERENCE,"old":old,"new":new,"physical":physical}))
 	file.close()
 	# Diagnostic baseline; a poor trajectory must remain visible in the report.
-	quit(0 if new.first_contact==1 else 1)
+	quit(0 if new.first_contact==1 and physical.first_contact==1 else 1)
