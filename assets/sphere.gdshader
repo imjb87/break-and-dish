@@ -8,8 +8,8 @@ uniform vec3 axis_y = vec3(0.0,1.0,0.0);
 uniform vec3 axis_z = vec3(0.0,0.0,1.0);
 // Original rendered materials, based on Pro15 photographs under diffuse lighting.
 const vec3 IVORY = vec3(0.99,0.96,0.87);
-const vec3 RED = vec3(0.48,0.028,0.061);
-const vec3 YELLOW = vec3(1.0,0.735,0.018);
+const vec3 RED = vec3(0.57,0.035,0.06);
+const vec3 YELLOW = vec3(1.0,0.70,0.012);
 const vec3 BLACK = vec3(0.035,0.043,0.052);
 varying vec4 tint;
 void vertex(){ tint = COLOR; }
@@ -28,12 +28,12 @@ void fragment(){
 		// Inlaid numbered discs on opposite faces, with rotation and foreshortening.
 		vec2 disc = vec2(local.x*(local.z>=0.0?1.0:-1.0),local.y);
 		float r = length(disc);
-		float ring_radius = 0.42;
+		float ring_radius = 0.46+0.012*cos(atan(disc.y,disc.x)*8.0);
 		float border = 1.0-smoothstep(ring_radius-0.014,ring_radius+0.014,r);
 		base=mix(base,vec3(0.025),border);
-		float paper = 1.0-smoothstep(0.306,0.325,r);
+		float paper = 1.0-smoothstep(0.35,0.367,r);
 		base=mix(base,IVORY,paper);
-		vec2 glyph_uv = disc/0.61+0.5;
+		vec2 glyph_uv = disc/0.69+0.5;
 		if(glyph_uv.x>=0.0 && glyph_uv.x<=1.0 && glyph_uv.y>=0.0 && glyph_uv.y<=1.0){
 			float ink = texture(numbers,vec2((ball_number+glyph_uv.x)/16.0,glyph_uv.y)).a;
 			base=mix(base,vec3(0.02),ink*paper);
@@ -50,9 +50,11 @@ void fragment(){
 		base=mix(base,vec3(0.025,0.03,0.035),1.0-smoothstep(edge-0.009,edge+0.012,rr));
 	}
 	vec3 light=normalize(vec3(-0.36,-0.48,0.80));
-	float diffuse=0.68+0.32*max(0.0,dot(n,light));
+	float diffuse=0.75+0.25*max(0.0,dot(n,light));
 	float rim=pow(max(0.0,n.z),0.26);
-	vec3 color=base*diffuse*(0.62+0.38*rim);
+	vec3 color=base*diffuse*(0.58+0.42*rim);
+	// Cloth-coloured bounce light on the lower hemisphere.
+	color+=vec3(0.0,0.105,0.12)*smoothstep(0.20,0.98,q.y)*(1.0-0.42*rim);
 	float spec=pow(max(0.0,dot(n,normalize(vec3(-0.40,-0.46,0.79)))),55.0);
 	float spec2=pow(max(0.0,dot(n,normalize(vec3(0.39,-0.42,0.82)))),120.0);
 	float strip1 = exp(-pow((q.x+0.29)/0.13,2.0)-pow((q.y+0.56)/0.055,2.0));

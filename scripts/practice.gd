@@ -19,11 +19,11 @@ const SPIN_RADIUS := 258.0
 const TABLE_TEXTURE = preload("res://assets/table.svg")
 const UI_TEXTURE = preload("res://assets/hud.svg")
 const EDITOR_TEXTURE = preload("res://assets/creator.svg")
-const EDITOR_RECT := Rect2(110,0,1060,78)
+const EDITOR_RECT := Rect2(110,0,1060,100)
 const EDITOR_TOGGLE := Rect2(20,14,60,58)
 const PALETTE_START := 154.0
 const PALETTE_STEP := 58.0
-const PALETTE_Y := 49.0
+const PALETTE_Y := 65.0
 const BACKGROUND_TEXTURE = preload("res://assets/arena.svg")
 const CUE_TEXTURE = preload("res://assets/cue.svg")
 const HANDLE_TEXTURE = preload("res://assets/power_handle.svg")
@@ -85,10 +85,28 @@ var palette_yellow := false
 var selected_number := -1
 var palette_sprites: Array[Sprite2D] = []
 var cloth_grain: ImageTexture
+var table_sprite: Sprite2D
+var background_layer: Node2D
+const TABLE_MATERIAL = preload("res://assets/table_material.gdshader")
+const WHITE_SETUP_RECT := Rect2(960,36,72,58)
 
 func _ready() -> void:
 	font = ThemeDB.fallback_font
 	_make_cloth_grain()
+	background_layer = Node2D.new()
+	background_layer.z_index = -2
+	add_child(background_layer)
+	background_layer.draw.connect(_draw_background)
+	table_sprite = Sprite2D.new()
+	table_sprite.texture = TABLE_TEXTURE
+	table_sprite.centered = false
+	table_sprite.scale = Vector2(1280.0,720.0)/TABLE_TEXTURE.get_size()
+	table_sprite.z_index = -1
+	var table_mat := ShaderMaterial.new()
+	table_mat.shader = TABLE_MATERIAL
+	table_mat.set_shader_parameter("grain",cloth_grain)
+	table_sprite.material = table_mat
+	add_child(table_sprite)
 	for i in range(16):
 		ball_sprites.append(_make_sphere())
 	for i in range(15):
@@ -116,6 +134,7 @@ func _layout() -> void:
 	# Keep the wheel clear of the table surround; the return now sits below the table.
 	side_left_delta = minf(86.0,screen_size.x*0.11-position.x+8.0)
 	side_right_delta = maxf(-95.0,screen_size.x*0.89-position.x-1296.0)
+	background_layer.queue_redraw()
 	dirty = true
 
 func _process(delta: float) -> void:
@@ -212,19 +231,23 @@ func _begin(id: int,p: Vector2) -> void:
 		dirty = true
 		return
 	if editor_mode and not sim.moving() and stroke_left<=0.0:
-		if Rect2(622,27,92,44).has_point(p):
+		if WHITE_SETUP_RECT.has_point(p):
+			selected_number = -1
+			placing = true
+			return
+		if Rect2(622,36,92,58).has_point(p):
 			palette_yellow = not palette_yellow
 			selected_number = -1
 			return
-		if Rect2(725,27,106,44).has_point(p):
+		if Rect2(725,36,106,58).has_point(p):
 			drill = false
 			_reset()
 			return
-		if Rect2(840,27,106,44).has_point(p):
+		if Rect2(840,36,106,58).has_point(p):
 			drill = true
 			_reset()
 			return
-		if Rect2(120,25,465,53).has_point(p):
+		if Rect2(120,35,465,63).has_point(p):
 			var index := clampi(roundi((p.x-PALETTE_START)/PALETTE_STEP),0,7)
 			selected_number = (index+9 if index<7 else 8) if palette_yellow else index+1
 			pointer = id
@@ -243,7 +266,7 @@ func _begin(id: int,p: Vector2) -> void:
 		drill = not drill
 		_reset()
 		return
-	if _reset_rect().has_point(p):
+	if not editor_mode and _reset_rect().has_point(p):
 		_reset()
 		return
 	if sim.moving() or stroke_left>0.0:
@@ -396,10 +419,8 @@ func _panel(rect: Rect2,color: Color,rounding: int=12,border: Color=Color.TRANSP
 func _draw() -> void:
 	if font == null:
 		return
-	draw_texture_rect(BACKGROUND_TEXTURE,Rect2(-position,screen_size),false)
 	if not editor_mode:
 		draw_texture_rect(UI_TEXTURE,Rect2(-80,0,1440,720),false)
-	_table()
 	_draw_return()
 	if not sim.moving() and not placing:
 		_aim()
@@ -498,27 +519,19 @@ func _ball_shadow(p: Vector2,r: float,opacity: float) -> void:
 	var size := Vector2.ONE*r*2.0
 	draw_texture_rect(BALL_SHADOW,Rect2(p-size*0.61+Vector2(r*0.17,r*0.24),size*1.22),false,Color(1,1,1,opacity))
 
+func _draw_background() -> void:
+	background_layer.draw_texture_rect(BACKGROUND_TEXTURE,Rect2(-position,screen_size),false)
+
 func _make_cloth_grain() -> void:
-	# Static grain generated once; unlike SVG patterns this is actually visible in the renderer.
-	var image := Image.create(128,128,false,Image.FORMAT_RGBA8)
+	# Noise is cached once and applied continuously to the table texture by material.
+	var image := Image.create(128,128,false,Image.FORMAT_RGB8)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4185
 	for y in range(128):
 		for x in range(128):
-			var v := rng.randf_range(-1.0,1.0)
-			var a := absf(v)*0.19
-			image.set_pixel(x,y,Color(0.71,0.94,0.94,a) if v>0.0 else Color(0.0,0.13,0.19,a))
+			var v := rng.randf()
+			image.set_pixel(x,y,Color(v,v,v))
 	cloth_grain = ImageTexture.create_from_image(image)
-	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
-
-func _table() -> void:
-	draw_texture_rect(TABLE_TEXTURE,Rect2(0,0,1280,720),false)
-	# Use non-overlapping regions so the grain never covers the pocket wells.
-	draw_texture_rect(cloth_grain,Rect2(160,166,960,412),true)
-	draw_texture_rect(cloth_grain,Rect2(194,132,419,34),true)
-	draw_texture_rect(cloth_grain,Rect2(667,132,419,34),true)
-	draw_texture_rect(cloth_grain,Rect2(194,578,419,34),true)
-	draw_texture_rect(cloth_grain,Rect2(667,578,419,34),true)
 
 func _ball(p: Vector2,r: float,kind: int,rotation: Basis=Basis.IDENTITY,opacity: float=1.0) -> void:
 	var size := Vector2.ONE*r*2.0
@@ -592,7 +605,8 @@ func _draw_guide() -> void:
 		var tangent := dir-outgoing*dir.dot(outgoing)
 		var object_length := lerpf(32.0,100.0,clampf(dir.dot(outgoing),0.0,1.0))
 		_guide_line(hit,hit+outgoing*object_length)
-		_guide_line(target,target+(tangent.normalized()*lerpf(32.0,100.0,tangent.length()) if tangent.length()>0.03 else dir.orthogonal()*35.0))
+		if tangent.length()>0.03:
+			_guide_line(target,target+tangent.normalized()*lerpf(32.0,100.0,tangent.length()))
 
 func _guide_line(a: Vector2,b: Vector2) -> void:
 	if a.distance_squared_to(b)<1.0:
@@ -613,10 +627,12 @@ func _hud() -> void:
 	draw_texture_rect(SIDE_RIGHT,Rect2(1260+right_shift,151,72,440),false)
 	if editor_mode:
 		draw_texture_rect(EDITOR_TEXTURE,EDITOR_RECT,false)
-		_center_label(Vector2(380,18),"Tap or drag a ball to place it on the table",17,Color("#dddde3"))
-		_center_label(Vector2(668,55),"9 – 15" if palette_yellow else "1 – 8",16)
-		_center_label(Vector2(778,55),"RACK",16)
-		_center_label(Vector2(893,55),"CLEAR",16)
+		_center_label(Vector2(640,24),"Tap or drag the balls to set up a shot",22,Color("#dddde3"))
+		_center_label(Vector2(668,71),"9 – 15" if palette_yellow else "1 – 8",16)
+		_center_label(Vector2(778,71),"RACK",16)
+		_center_label(Vector2(893,71),"CLEAR",16)
+		_panel(WHITE_SETUP_RECT,Color("#225d8b"),8,Color("#85b4cc"))
+		_center_label(WHITE_SETUP_RECT.get_center()+Vector2(0,5),"WHITE",14)
 		if selected_number>=0:
 			var index := (selected_number-9 if selected_number!=8 else 7) if palette_yellow else selected_number-1
 			draw_arc(Vector2(PALETTE_START+index*PALETTE_STEP,PALETTE_Y),24,0,TAU,36,Color("#f8db70"),2.5,true)
@@ -656,13 +672,9 @@ func _hud() -> void:
 
 	if show_diagnostics:
 		_center_label(Vector2(60+POWER_SHIFT+left_shift,604),"%d%%" % roundi(power*100.0),15,Color("#dfd5bd"))
-	if editor_mode:
-		_panel(_reset_rect(),Color("#176eae"),9,Color("#8794a8"))
 	_panel(DIAG_RECT,Color("#28435a"),9,Color("#8794a8"))
 	_panel(DRILL_RECT,Color("#28435a"),9,Color("#8794a8"))
-	if editor_mode:
-		_center_label(_reset_rect().get_center()+Vector2(0,5),"RACK",13)
-	else:
+	if not editor_mode:
 		_center_label(Vector2(1195,51),"RESET",18)
 	_center_label(DRILL_RECT.get_center()+Vector2(0,5),"RACK" if drill else "SHOT LAB",15,Color("#d8e4f0"))
 	_center_label(DIAG_RECT.get_center()+Vector2(0,5),"STATS ON" if show_diagnostics else "STATS",15,Color("#d8e4f0"))
