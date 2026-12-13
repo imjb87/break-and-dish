@@ -10,7 +10,12 @@ const RETURN_Y := 703.0
 const CABINET_BOUNDS := Rect2(82,54,1116,636)
 const MATCH_CANVAS := Vector2(1440,800)
 const MATCH_RETURN := Rect2(414,704,452,36)
-const MATCH_NOTICE := Rect2(743,654,421,30)
+const MATCH_NOTICE := Rect2(594,642,570,42)
+const NOTICE_ENTER_SECONDS := 0.30
+const NOTICE_EXIT_SECONDS := 0.22
+const HUD_SLOT_STEP := 38.0
+const HUD_SLOT_RADIUS := 16.4
+const HUD_SLOT_GAP := 8.0
 const MATCH_AVATAR_LEFT := Rect2(506,-29,70,70)
 const MATCH_AVATAR_RIGHT := Rect2(704,-29,70,70)
 const FRAME_MODAL := Rect2(374,208,532,304)
@@ -131,6 +136,9 @@ var notice_left := 0.0
 var notice_text := ""
 var notice_is_foul := false
 var notice_message := ""
+var notice_display_text := ""
+var notice_display_kind := ""
+var notice_slide := 0.0
 var guide_layer: Node2D
 var cue_layer: Node2D
 var hand_layer: Node2D
@@ -585,6 +593,9 @@ func _reset() -> void:
 	replay_pressed = false
 	notice_text = ""
 	notice_message = ""
+	notice_display_text = ""
+	notice_display_kind = ""
+	notice_slide = 0.0
 	notice_left = 0.0
 	notice_is_foul = false
 	seen_foul = referee.foul_serial
@@ -1159,7 +1170,21 @@ func _group_tint(group: int) -> Color:
 	return Color("#b2c4ce")
 
 func _match_ball_position(player_index: int, slot: int) -> Vector2:
-	return Vector2(212.0+slot*42.0 if player_index==0 else 1068.0-slot*42.0,23.0)
+	# Anchor slot zero to the avatar edge; all later slots extend outwards.
+	# Stable numbered slots keep their positions while individual balls fade.
+	var left := player_index==0
+	var avatar := MATCH_AVATAR_LEFT if left else MATCH_AVATAR_RIGHT
+	var edge := avatar.position.x if left else avatar.end.x
+	var direction := -1.0 if left else 1.0
+	return Vector2(edge+direction*(HUD_SLOT_GAP+HUD_SLOT_RADIUS+slot*HUD_SLOT_STEP),avatar.end.y-HUD_SLOT_RADIUS)
+
+func _match_name_rect(player_index: int) -> Rect2:
+	var near := _match_ball_position(player_index,0)
+	var far := _match_ball_position(player_index,6)
+	var x := minf(near.x,far.x)-HUD_SLOT_RADIUS
+	var width := absf(near.x-far.x)+2.0*HUD_SLOT_RADIUS
+	var avatar := MATCH_AVATAR_LEFT if player_index==0 else MATCH_AVATAR_RIGHT
+	return Rect2(x,avatar.position.y+2.0,width,26.0)
 
 func _hud_object(number: int):
 	for ball in sim.balls:
@@ -1225,16 +1250,13 @@ func _draw_match_hud() -> void:
 		var left := player_index==0
 		var active := player_index==referee.player and referee.phase!=Match.Phase.FRAME_OVER
 		var avatar := MATCH_AVATAR_LEFT if left else MATCH_AVATAR_RIGHT
-		var name_right := 488.0 if left else 792.0
 		var alignment := HORIZONTAL_ALIGNMENT_RIGHT if left else HORIZONTAL_ALIGNMENT_LEFT
-		# Compact name strip, separate recessed ball row and inner avatar.
-		var name_strip := Rect2(203,-26,291,28) if left else Rect2(786,-26,291,28)
-		_panel(name_strip,Color("#101820"),6,Color("#101820"))
-		_broadcast_text(Vector2(name_right,-6),_player_name(player_index),23,HUD_PRIMARY if active else Color("#9daab5"),alignment,true,true)
-		var score_x := 218.0 if left else 1062.0
-		var score_rect := Rect2(score_x-19,-29,38,34)
-		_panel(score_rect,Color("#283742"),8,Color("#3e4d59"))
-		_broadcast_text(Vector2(score_x,-5),str(referee.scores[player_index]),22,HUD_PRIMARY,HORIZONTAL_ALIGNMENT_CENTER,true)
+		# Both rows share the same avatar-relative edges. Scores live only
+		# in the frame-end modal, leaving the name strip uncluttered.
+		var name_strip := _match_name_rect(player_index)
+		var name_x := name_strip.end.x-9.0 if left else name_strip.position.x+9.0
+		_panel(name_strip,Color("#101820"),5,Color("#101820"))
+		_broadcast_text(Vector2(name_x,name_strip.position.y+18.0),_player_name(player_index),18,HUD_PRIMARY if active else Color("#9daab5"),alignment,true,true)
 		for slot in range(7):
 			var at := _match_ball_position(player_index,slot)
 			draw_circle(at+Vector2(0,1),16.4,Color("#0a1118"),true,-1,true)
@@ -1293,7 +1315,7 @@ func _update_match_feedback(delta: float) -> void:
 		seen_foul = referee.foul_serial
 		notice_text = _foul_notice()
 		notice_is_foul = true
-		notice_left = 2.7
+		notice_left = 3.4
 		notice_message = referee.message
 		dirty = true
 	elif notice_message!=referee.message:
@@ -1308,39 +1330,71 @@ func _update_match_feedback(delta: float) -> void:
 		if notice_left<=0.0:
 			notice_is_foul = false
 		dirty = true
+	_update_notice_animation(delta)
+
+func _update_notice_animation(delta: float) -> void:
+	var desired := ""
+	var kind := ""
+	if referee.phase!=Match.Phase.FRAME_OVER:
+		if notice_is_foul and notice_left>0.0:
+			desired = notice_text
+			kind = "foul"
+		elif ball_in_hand and referee.phase==Match.Phase.AIM:
+			desired = _player_name(referee.player)+" has the ball in hand"
+			kind = "hand"
+		elif notice_left>0.0 and referee.phase!=Match.Phase.SHOT:
+			desired = notice_text
+			kind = "status"
+	# Each new banner enters from the right. On a foul-to-hand transition
+	# slide the old message out first, then bring in the replacement.
+	if desired!=notice_display_text or kind!=notice_display_kind:
+		if notice_slide>0.0 and not notice_display_text.is_empty():
+			notice_slide = move_toward(notice_slide,0.0,delta/NOTICE_EXIT_SECONDS)
+			dirty = true
+			if notice_slide>0.0:
+				return
+		notice_display_text = desired
+		notice_display_kind = kind
+		notice_slide = 0.0
+		dirty = true
+		return
+	if not desired.is_empty() and notice_slide<1.0:
+		notice_slide = move_toward(notice_slide,1.0,delta/NOTICE_ENTER_SECONDS)
+		dirty = true
+
+func _notice_rect(text: String, size: int) -> Rect2:
+	var width := minf(MATCH_NOTICE.size.x,score_font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x+58.0)
+	var resting := Rect2(MATCH_NOTICE.end.x-width,MATCH_NOTICE.position.y,width,MATCH_NOTICE.size.y)
+	var right_edge := (1280.0+screen_size.x)*0.5
+	var t := 1.0-pow(1.0-notice_slide,3.0)
+	resting.position.x += (right_edge-resting.position.x+2.0)*(1.0-t)
+	return resting
 
 func _draw_referee_notice() -> void:
-	if referee.phase==Match.Phase.FRAME_OVER:
+	if referee.phase==Match.Phase.FRAME_OVER or notice_slide<=0.0 or notice_display_text.is_empty():
 		return
-	var text := notice_text
-	var foul := notice_is_foul and notice_left>0.0
-	var hand := not foul and ball_in_hand and referee.phase==Match.Phase.AIM
-	if hand:
-		text = _player_name(referee.player)+" has the ball in hand"
-	elif not foul and notice_left<=0.0:
-		return
-	elif not foul and referee.phase==Match.Phase.SHOT:
-		return
-	if text.is_empty():
-		return
-	# This temporary referee notification deliberately sits over the
-	# lower cabinet rail, not the cloth; all permanent controls stay clear.
-	var size := 15
-	while size>12 and score_font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x>MATCH_NOTICE.size.x-46:
+	var text := notice_display_text
+	var foul := notice_display_kind=="foul"
+	var hand := notice_display_kind=="hand"
+	# Large, readable temporary toast above the lower cabinet. The tray
+	# is independent and stays below the table.
+	var size := 22
+	while size>18 and score_font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x>MATCH_NOTICE.size.x-58:
 		size -= 1
-	var width := minf(MATCH_NOTICE.size.x,score_font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x+46)
-	var rect := Rect2(MATCH_NOTICE.end.x-width,MATCH_NOTICE.position.y,width,MATCH_NOTICE.size.y)
-	var icon_centre := rect.position+Vector2(16,rect.size.y*0.5)
-	_panel(rect,Color("#090f15"),5,Color("#34414b"))
-	draw_circle(icon_centre,10.0,Color("#3e2027") if foul else Color("#243d49"),true,-1,true)
+	var rect := _notice_rect(text,size)
+	var icon_centre := rect.position+Vector2(22,rect.size.y*0.5)
+	_panel(Rect2(rect.position+Vector2(0,2),rect.size),Color("#080c11"),7,Color("#080c11"))
+	_panel(rect,Color("#090f15"),7,Color("#34414b"))
+	draw_circle(icon_centre,14.0,Color("#3e2027") if foul else Color("#243d49"),true,-1,true)
 	if foul:
-		draw_arc(icon_centre,7,0,TAU,32,HUD_URGENT,1.8,true)
-		draw_line(icon_centre+Vector2(-4.5,4.5),icon_centre+Vector2(4.5,-4.5),HUD_URGENT,1.8,true)
+		draw_arc(icon_centre,10,0,TAU,40,HUD_URGENT,2.4,true)
+		draw_line(icon_centre+Vector2(-6,6),icon_centre+Vector2(6,-6),HUD_URGENT,2.4,true)
 	elif hand:
-		draw_texture_rect(HAND_TEXTURE,Rect2(icon_centre-Vector2.ONE*9,Vector2.ONE*18),false)
+		draw_texture_rect(HAND_TEXTURE,Rect2(icon_centre-Vector2.ONE*12,Vector2.ONE*24),false)
 	else:
-		draw_circle(icon_centre,3.0,HUD_ACCENT,true,-1,true)
-	_broadcast_text(rect.position+Vector2(32,20),text,size,HUD_PRIMARY,HORIZONTAL_ALIGNMENT_LEFT,true)
+		draw_circle(icon_centre,4.0,HUD_ACCENT,true,-1,true)
+	var baseline := rect.get_center().y+(score_font.get_ascent(size)-score_font.get_descent(size))*0.5
+	_broadcast_text(Vector2(rect.position.x+44.0,baseline),text,size,HUD_PRIMARY,HORIZONTAL_ALIGNMENT_LEFT,true)
 
 func _modal_box(rect: Rect2, fill: Color, corner: int, alpha: float) -> void:
 	var style := StyleBoxFlat.new()

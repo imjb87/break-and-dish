@@ -163,6 +163,15 @@ func resolve(sim) -> Array[int]:
 	if not reason.is_empty():
 		foul(reason+" • ball in hand")
 		return respots
+	# A successful break earns another visit but never establishes a group.
+	# Pots remain down; only a subsequent legal coloured pot assigns groups.
+	if was_break:
+		if reds or yellows:
+			ready("Open table • Player %d continues" % (player+1))
+		else:
+			player = opponent()
+			ready("Open table • Player %d to play" % (player+1))
+		return respots
 	if target==OPEN:
 		# potted is appended when each ball commits to the pocket, in order.
 		# Do not use the first object-ball contact to infer colour.

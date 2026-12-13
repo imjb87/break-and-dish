@@ -27,14 +27,26 @@ func _initialize() -> void:
 	sim.first_contact = 1
 	sim.potted = [Physics.Kind.RED]
 	m.resolve(sim)
-	check(m.groups==[Physics.Kind.RED,Physics.Kind.YELLOW] and m.player==0,"First legal break pot assigns colours")
+	check(m.groups==[-1,-1] and m.player==0 and not m.breaking,"Legal red on break retains visit and open table")
+	sim._clear_shot()
+	m.begin_shot(sim)
+	sim.first_contact = 2
+	sim.potted = [Physics.Kind.YELLOW]
+	m.resolve(sim)
+	check(m.groups==[Physics.Kind.YELLOW,Physics.Kind.RED] and m.player==0,"First subsequent legal pot assigns colours")
 
 	fresh(sim,m)
 	m.begin_shot(sim)
 	sim.first_contact = 1
 	sim.potted = [Physics.Kind.YELLOW,Physics.Kind.RED]
 	m.resolve(sim)
-	check(m.groups==[Physics.Kind.YELLOW,Physics.Kind.RED] and m.player==0,"First potted colour wins even when first contact was a different colour")
+	check(m.groups==[-1,-1] and m.player==0,"Mixed pots on break keep table open")
+	sim._clear_shot()
+	m.begin_shot(sim)
+	sim.first_contact = 1
+	sim.potted = [Physics.Kind.YELLOW,Physics.Kind.RED]
+	m.resolve(sim)
+	check(m.groups==[Physics.Kind.YELLOW,Physics.Kind.RED] and m.player==0,"First post-break potted colour wins even when first contact was a different colour")
 
 	fresh(sim,m)
 	m.begin_shot(sim)
