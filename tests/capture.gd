@@ -106,13 +106,42 @@ func _capture() -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
 	var hud_result := root.get_texture().get_image().save_png("user://hud.png")
+	# Capture live match HUD at two viewport widths and a frame-end state.
+	scene.match_mode = true
+	scene.referee.reset_frame(0)
+	scene.referee.groups = [Physics.Kind.RED,Physics.Kind.YELLOW]
+	scene.referee.breaking = false
+	scene.referee.scores = [2,1]
+	scene.referee.clock = 4.0
+	scene.referee.message = "Player 1 continues"
+	scene.dirty = true
+	await process_frame
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var match_hud_result := root.get_texture().get_image().save_png("user://match_hud_wide.png")
+	root.size = Vector2i(1440,720)
+	await process_frame
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var match_compact_result := root.get_texture().get_image().save_png("user://match_hud.png")
+	scene.referee.finish(true,"Eight-ball potted • frame won")
+	scene.dirty = true
+	await process_frame
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var match_end_result := root.get_texture().get_image().save_png("user://match_hud_end.png")
+	scene.match_mode = false
+	scene._reset()
+	root.size = Vector2i(1607,720)
+	await process_frame
+	await process_frame
 	# Test the actual GPU shader, not only its parameters. A descending
 	# sphere overlaps the slate geometrically, but no pixels may leak out.
 	var mask_ok := await _pocket_mask_check(scene)
 	var depth_ok := await _spatial_pocket_check(scene)
 	var cue_ok := await _spatial_cue_check(scene)
 	var numbers_ok := await _spatial_numbers_check(scene)
-	quit(0 if result==OK and spin_result==OK and action_result==OK and wide_result==OK and tray_result==OK and power_result==OK and matched_result==OK and hud_result==OK and pickup_result==OK and legacy_result==OK and spatial_ok and mask_ok and depth_ok and cue_ok and numbers_ok else 1)
+	quit(0 if result==OK and spin_result==OK and action_result==OK and wide_result==OK and tray_result==OK and power_result==OK and matched_result==OK and hud_result==OK and match_hud_result==OK and match_compact_result==OK and match_end_result==OK and pickup_result==OK and legacy_result==OK and spatial_ok and mask_ok and depth_ok and cue_ok and numbers_ok else 1)
 
 func _pocket_mask_check(scene: Node2D) -> bool:
 	var viewport := SubViewport.new()
