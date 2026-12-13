@@ -78,7 +78,7 @@ const CORNER_GATE := 30.5
 const SIDE_GATE := 15.0
 # Cavity diameters must not exceed the chord between the jaw ends.
 const CORNER_OPENING := 24.0
-const CORNER_RECESS_RADIUS := 36.0
+const CORNER_RECESS_RADIUS := sqrt(30.0*30.0+4.0*4.0)
 const CORNER_THROAT_RECESS := 3.0
 # Slate-level corner throat follows the unchanged cushion endpoints.
 const CORNER_THROAT_HALF_WIDTH := 34.0/sqrt(2.0)

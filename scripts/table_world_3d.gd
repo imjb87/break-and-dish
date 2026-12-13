@@ -144,12 +144,13 @@ func setup(sim,grain: Texture2D,cue_length: float) -> void:
 func _bed_mesh(pockets: PackedVector2Array) -> ArrayMesh:
 	# One continuous bed with dense vertices around all six lips.
 	# No overlay geometry or intersecting annulus at the openings.
-	var xs := PackedFloat32Array([0.0])
-	for i in range(108,183):
+	var xs := PackedFloat32Array([0.0,112.0])
+	for i in range(113,179):
 		xs.append(float(i))
 	for i in range(609,672):
 		xs.append(float(i))
-	for i in range(1097,1173):
+	xs.append(1102.0)
+	for i in range(1103,1169):
 		xs.append(float(i))
 	xs.append(1280.0)
 	var ys := PackedFloat32Array([0.0])

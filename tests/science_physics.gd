@@ -230,14 +230,14 @@ func _initialize() -> void:
 	var jaw_a: Vector2 = Physics.CORNER_LONG[-1]-corner_centre
 	var jaw_b: Vector2 = Physics.CORNER_SHORT[-1]-corner_centre
 	check(absf(jaw_a.dot(corner_inward)-Physics.CORNER_THROAT_JAW_DEPTH)<0.001 and absf(jaw_b.dot(corner_inward)-Physics.CORNER_THROAT_JAW_DEPTH)<0.001 and absf(absf(jaw_a.dot(corner_inward.orthogonal()))-Physics.CORNER_THROAT_HALF_WIDTH)<0.001,"corner jaw coordinates remain unchanged")
-	# All six pockets have a cloth-facing lip; the cabinet-facing sector
+	# Original corner lips plus extended middle lips; the cabinet-facing sector
 	# stays flat and the actual opening and jaw chord are unchanged.
 	for i in range(6):
 		var aperture_centre: Vector2 = sim.pockets[i]
 		var opening: float = Physics.pocket_opening(aperture_centre)
 		var inward: Vector2 = Physics._pocket_inward(aperture_centre)
 		check(absf(opening-(22.0 if i in [1,4] else 24.0))<0.001,"unchanged pocket aperture %d" % i)
-		var outer: float = Physics.MIDDLE_RECESS_RADIUS if i in [1,4] else Physics.CORNER_RECESS_RADIUS
+		var outer: float = 29.0 if i in [1,4] else sqrt(30.0*30.0+4.0*4.0)
 		check(Physics.pocket_support_depth(aperture_centre+inward*(outer+1.0),aperture_centre,Physics.RADIUS)<0.0001,"flat cloth beyond recess %d" % i)
 		check(Physics.pocket_support_depth(aperture_centre+inward*(outer-2.0),aperture_centre,Physics.RADIUS)>0.0,"extended recess %d" % i)
 		check(Physics.pocket_support_depth(aperture_centre-inward*(opening+1.0),aperture_centre,Physics.RADIUS)<0.0001,"no recess under moulding %d" % i)
