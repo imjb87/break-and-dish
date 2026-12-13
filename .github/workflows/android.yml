@@ -78,7 +78,10 @@ jobs:
       - name: International pass-and-play rules
         run: godot --headless --path . --script res://tests/international_match.gd
       - name: Computer opponent and match lengths
-        run: godot --headless --path . --script res://tests/computer_match.gd
+        run: |
+          set -o pipefail
+          timeout 60s godot --headless --path . --script res://tests/computer_match.gd 2>&1 | tee /tmp/computer.log
+          if grep -E 'Parse Error|SCRIPT ERROR|Failed to load script' /tmp/computer.log; then exit 1; fi
       - name: Native Jolt rigid-body experiments
         run: godot --headless --path . --script res://tests/jolt_lab.gd
       - name: Capture actual rendered game screenshots

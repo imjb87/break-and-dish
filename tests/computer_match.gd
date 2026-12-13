@@ -41,6 +41,7 @@ func _test() -> void:
 	bot.level = 10
 	bot.start(sim,ref)
 	check(not bot.candidates.is_empty() and bot.candidates[0]["kind"]=="pot","Expert selects a direct pot")
+	print("Starting physics previews")
 	var start_at: Vector2 = sim.balls[0].pos
 	var deadline := Time.get_ticks_msec()+3500
 	while not bot.search_slice() and Time.get_ticks_msec()<deadline:
@@ -50,21 +51,25 @@ func _test() -> void:
 	check(sim.can_place_white(shot["origin"]),"Legal ball in hand")
 	# Exercise the actual gameplay scene, including the human input gate,
 	# alternating breaks, first-to score, final reset and a real AI stroke.
+	print("Preview checks complete: ",bot.finished_trials)
 	set_meta("match_setup",{"computer":true,"difficulty":7,"best_of":5})
 	change_scene_to_file("res://scenes/practice.tscn")
 	await process_frame
 	await process_frame
 	var game = current_scene
+	print("Scene loaded")
 	game.set_process(false)
 	check(game.computer_mode and game.computer_level==7 and game.best_of==5 and game.referee.player==0,"Scene configuration")
 	for n in [3,5,7,9,11]:
 		game.best_of = n
-		game.referee.scores = [int((n-1)/2),0]
+		game.referee.scores[0] = int((n-1)/2)
+		game.referee.scores[1] = 0
 		check(not game._match_finished(),"Match not finished early")
 		game.referee.scores[0] += 1
 		check(game._match_finished(),"Best-of threshold")
 	game.best_of = 5
-	game.referee.scores = [1,0]
+	game.referee.scores[0] = 1
+	game.referee.scores[1] = 0
 	game.referee.finish(true,"test")
 	game.modal_progress = 1.0
 	game.replay_transition = true
@@ -77,7 +82,8 @@ func _test() -> void:
 	game._process(0.1)
 	game._process(0.1)
 	check(game.referee.phase==Match.Phase.SHOT and game.sim.moving(),"Computer executes real stroke")
-	game.referee.scores = [3,0]
+	game.referee.scores[0] = 3
+	game.referee.scores[1] = 0
 	game.referee.phase = Match.Phase.FRAME_OVER
 	game.modal_progress = 1.0
 	game.replay_transition = true
