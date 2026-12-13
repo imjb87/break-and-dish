@@ -100,5 +100,27 @@ func _test() -> void:
 	game.replay_transition = true
 	game._update_overlay_motion(1.0)
 	check(game.referee.scores==[0,0] and game.referee.breaker==0 and game.referee.player==0,"Replay after match starts new match")
+	# Test actual result-screen navigation in both offline modes, including
+	# an intermediate computer frame and a completed best-of match.
+	for mode in [0,1,2]:
+		if mode>0:
+			set_meta("match_setup",{"computer":mode==1,"difficulty":7,"best_of":5})
+			change_scene_to_file("res://scenes/practice.tscn")
+			await process_frame
+			await process_frame
+			game = current_scene
+			game.set_process(false)
+		game.referee.scores[0] = 1 if mode==1 else 3
+		game.referee.phase = Match.Phase.FRAME_OVER
+		game.modal_progress = 1.0
+		game._begin(0,game.RESULT_LEAVE.get_center())
+		game._end(0,game.RESULT_LEAVE.get_center(),false)
+		check(game.leaving_match and not game.replay_transition and game.game_menu==game.GameMenu.CLOSED,"Leave result without confirmation, mode %d" % mode)
+		game._process(0.06)
+		check(game.modal_progress>0.0 and game.modal_progress<1.0 and current_scene==game,"Animated result exit, mode %d" % mode)
+		game._process(0.3)
+		await process_frame
+		await process_frame
+		check(current_scene!=null and current_scene.scene_file_path=="res://scenes/main_menu.tscn","Leave returns to main menu, mode %d" % mode)
 	print("Computer checks: ",failed," failures")
 	quit(1 if failed else 0)

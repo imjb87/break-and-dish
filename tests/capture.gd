@@ -257,6 +257,14 @@ func _capture() -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
 	var match_end_result := root.get_texture().get_image().save_png("user://match_hud_end.png")
+	var result_buttons_ok: bool = scene.FRAME_MODAL.encloses(scene.RESULT_LEAVE) and scene.FRAME_MODAL.encloses(scene.NEXT_FRAME) and not scene.RESULT_LEAVE.intersects(scene.NEXT_FRAME)
+	scene._begin(0,scene.RESULT_LEAVE.get_center())
+	scene._end(0,scene.RESULT_LEAVE.get_center(),true)
+	result_buttons_ok = result_buttons_ok and not scene.leaving_match
+	scene._begin(0,scene.RESULT_LEAVE.get_center())
+	scene._drag(0,scene.NEXT_FRAME.get_center())
+	scene._end(0,scene.NEXT_FRAME.get_center(),false)
+	result_buttons_ok = result_buttons_ok and not scene.leaving_match and not scene.replay_transition
 	var old_breaker: int = scene.referee.breaker
 	var old_score: int = scene.referee.scores[1]
 	scene._begin(0,Vector2(200,300))
@@ -283,7 +291,7 @@ func _capture() -> void:
 	var depth_ok := await _spatial_pocket_check(scene)
 	var cue_ok := await _spatial_cue_check(scene)
 	var numbers_ok := await _spatial_numbers_check(scene)
-	quit(0 if result==OK and spin_result==OK and action_result==OK and wide_result==OK and tray_result==OK and power_result==OK and matched_result==OK and hud_result==OK and match_hud_result==OK and match_compact_result==OK and match_controls_result==OK and match_end_result==OK and foul_result==OK and hand_result==OK and group_notice_ok and group_notice_result==OK and notice_ok and hand_ok and entering_ok and arrived_ok and avatar_alignment_ok and outside_ok and cancel_ok and replay_motion_ok and replay_ok and match_open_result==OK and match_other_result==OK and match_layout_wide and match_layout_compact and ring_ok and match_spin_result==OK and match_spin_ok and fade_ok and match_return_result==OK and pickup_result==OK and legacy_result==OK and spatial_ok and mask_ok and depth_ok and cue_ok and numbers_ok and _number_atlas_clear(scene.NUMBERS.get_image()) else 1)
+	quit(0 if result==OK and spin_result==OK and action_result==OK and wide_result==OK and tray_result==OK and power_result==OK and matched_result==OK and hud_result==OK and match_hud_result==OK and match_compact_result==OK and match_controls_result==OK and match_end_result==OK and foul_result==OK and hand_result==OK and group_notice_ok and group_notice_result==OK and notice_ok and hand_ok and entering_ok and arrived_ok and avatar_alignment_ok and outside_ok and cancel_ok and result_buttons_ok and replay_motion_ok and replay_ok and match_open_result==OK and match_other_result==OK and match_layout_wide and match_layout_compact and ring_ok and match_spin_result==OK and match_spin_ok and fade_ok and match_return_result==OK and pickup_result==OK and legacy_result==OK and spatial_ok and mask_ok and depth_ok and cue_ok and numbers_ok and _number_atlas_clear(scene.NUMBERS.get_image()) else 1)
 
 func _pocket_mask_check(scene: Node2D) -> bool:
 	var viewport := SubViewport.new()

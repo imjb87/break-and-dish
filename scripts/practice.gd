@@ -19,7 +19,8 @@ const HUD_SLOT_GAP := 8.0
 const MATCH_AVATAR_LEFT := Rect2(506,-29,70,70)
 const MATCH_AVATAR_RIGHT := Rect2(704,-29,70,70)
 const FRAME_MODAL := Rect2(374,208,532,304)
-const NEXT_FRAME := Rect2(485,424,310,60)
+const RESULT_LEAVE := Rect2(406,424,224,60)
+const NEXT_FRAME := Rect2(650,424,224,60)
 const UI = preload("res://scripts/ui_theme.gd")
 const LEAVE_MODAL := Rect2(354,219,572,282)
 const LEAVE_CANCEL := Rect2(390,406,238,60)
@@ -140,6 +141,7 @@ var spin_layer: Node2D
 var modal_layer: Node2D
 var modal_progress := 0.0
 var replay_pressed := false
+var result_leave_pressed := false
 var game_menu := GameMenu.CLOSED
 var dropdown_progress := 0.0
 var confirm_progress := 0.0
@@ -431,6 +433,7 @@ func _set_game_menu(state: GameMenu) -> void:
 	pointer = -2
 	gesture = ""
 	replay_pressed = false
+	result_leave_pressed = false
 	menu_pressed = ""
 	menu_hover = false
 	game_menu = state
@@ -545,11 +548,17 @@ func _begin(id: int,p: Vector2) -> void:
 		dirty = true
 		return
 	if match_mode and referee.phase==Match.Phase.FRAME_OVER:
-		if modal_progress>=0.95 and NEXT_FRAME.has_point(p):
-			pointer = id
-			gesture = "replay"
-			replay_pressed = true
-			dirty = true
+		if modal_progress>=0.95:
+			if NEXT_FRAME.has_point(p):
+				pointer = id
+				gesture = "replay"
+				replay_pressed = true
+				dirty = true
+			elif RESULT_LEAVE.has_point(p):
+				pointer = id
+				gesture = "result_leave"
+				result_leave_pressed = true
+				dirty = true
 		return
 	if _computer_turn():
 		return
@@ -631,6 +640,10 @@ func _drag(id: int,p: Vector2) -> void:
 		menu_hover = not menu_pressed.is_empty() and _menu_action_at(p)==menu_pressed
 		dirty = true
 		return
+	if gesture=="result_leave":
+		result_leave_pressed = RESULT_LEAVE.has_point(p)
+		dirty = true
+		return
 	if gesture=="replay":
 		replay_pressed = NEXT_FRAME.has_point(p)
 		dirty = true
@@ -678,6 +691,15 @@ func _end(id: int,p: Vector2,cancelled: bool) -> void:
 		menu_pressed = ""
 		menu_hover = false
 		_finish_menu_action(action)
+		dirty = true
+		return
+	if gesture=="result_leave":
+		var leave := not cancelled and RESULT_LEAVE.has_point(p) and referee.phase==Match.Phase.FRAME_OVER
+		pointer = -2
+		gesture = ""
+		result_leave_pressed = false
+		if leave:
+			_leave_match()
 		dirty = true
 		return
 	if gesture=="replay":
@@ -761,6 +783,7 @@ func _reset() -> void:
 	leaving_match = false
 	modal_progress = 0.0
 	replay_pressed = false
+	result_leave_pressed = false
 	notice_text = ""
 	notice_message = ""
 	notice_display_text = ""
@@ -1312,7 +1335,10 @@ func _update_overlay_motion(delta: float) -> void:
 			else:
 				referee.reset_frame(1-referee.breaker)
 			_reset()
-	if leaving_match and confirm_progress<=0.0 and dropdown_progress<=0.0:
+	if leaving_match and referee.phase==Match.Phase.FRAME_OVER and modal_progress>0.0:
+		modal_progress = UI.advance(modal_progress,false,delta)
+		dirty = true
+	if leaving_match and confirm_progress<=0.0 and dropdown_progress<=0.0 and (referee.phase!=Match.Phase.FRAME_OVER or modal_progress<=0.0):
 		var error := get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 		if error!=OK:
 			leaving_match = false
@@ -1763,8 +1789,10 @@ func _draw_frame_modal() -> void:
 	if referee.message.begins_with("Illegal eight-ball"):
 		_modal_text(Vector2(640,330),"Illegal black ball",16,HUD_URGENT,t,false)
 	_modal_text(Vector2(640,382),"%d  –  %d" % [referee.scores[0],referee.scores[1]],54,HUD_PRIMARY,t)
+	UI.button(modal_layer,RESULT_LEAVE,"secondary",result_leave_pressed,t)
+	_modal_text(RESULT_LEAVE.get_center()+Vector2(0,7),"Leave",25,UI.INK,t)
 	UI.button(modal_layer,NEXT_FRAME,"primary",replay_pressed,t)
-	_modal_text(Vector2(640,461),"Next Frame" if computer_mode and not match_over else "Play Again",25,Color("#071e19"),t)
+	_modal_text(NEXT_FRAME.get_center()+Vector2(0,7),"Next Frame" if computer_mode and not match_over else "Play Again",25,Color("#071e19"),t)
 	modal_layer.draw_set_transform(Vector2.ZERO)
 
 func _match_layout_clear() -> bool:
