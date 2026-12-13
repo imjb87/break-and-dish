@@ -11,6 +11,8 @@ func _test() -> void:
 	await RenderingServer.frame_post_draw
 	var home_ok: bool = root.get_texture().get_image().save_png("user://menu_home.png")==OK
 	var initial_ok: bool = not menu.opened and not menu.launching and menu.get_child_count()==1 and menu.showcase.texture!=null
+	var perspective_ok: bool = menu.showcase.renderer.camera.projection==Camera3D.PROJECTION_PERSPECTIVE and menu.showcase.renderer.camera.position.y<0.3
+	var spacing_ok: bool = menu.CARD.end.y<menu.SHEET_TOP and menu._sheet_rect().size.x==menu.SHEET_WIDTH and menu.viewport_bounds.encloses(menu.CARD)
 	menu._press(0,menu.CARD.get_center())
 	menu._release(0,menu.CARD.get_center(),true)
 	var cancel_ok: bool = not menu.opened
@@ -25,6 +27,8 @@ func _test() -> void:
 	menu._press(0,Vector2(130,160))
 	menu._release(0,Vector2(130,160))
 	var dismiss_ok: bool = not menu.opened
+	menu._process(0.08)
+	var close_motion_ok: bool = menu.progress>0.0 and menu.progress<1.0
 	menu._process(0.4)
 	menu._press(0,menu.CARD.get_center())
 	menu._release(0,menu.CARD.get_center())
@@ -109,6 +113,6 @@ func _test() -> void:
 	await process_frame
 	await process_frame
 	var leave_ok: bool = current_scene!=null and current_scene.scene_file_path=="res://scenes/main_menu.tscn" and not current_scene.opened
-	var checks := [home_ok,initial_ok,cancel_ok,moving_ok,drawer_ok,dismiss_ok,wide_ok,game_ok,drop_ok,drop_motion_ok,exit_motion_ok,confirm_motion_ok,pause_ok,dropdown_capture,native_ok,outside_ok,confirm_ok,confirm_capture,cancelled_touch_ok,resume_ok,back_ok,leave_ok]
+	var checks := [home_ok,initial_ok,perspective_ok,spacing_ok,cancel_ok,moving_ok,drawer_ok,dismiss_ok,close_motion_ok,wide_ok,game_ok,drop_ok,drop_motion_ok,exit_motion_ok,confirm_motion_ok,pause_ok,dropdown_capture,native_ok,outside_ok,confirm_ok,confirm_capture,cancelled_touch_ok,resume_ok,back_ok,leave_ok]
 	print("Menu checks: ",checks)
 	quit(1 if checks.has(false) else 0)

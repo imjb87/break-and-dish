@@ -8,8 +8,12 @@ const BACKGROUND = preload("res://assets/menu_lounge.svg")
 const EMBLEM = preload("res://assets/menu_emblem.svg")
 const OFFLINE_ART = preload("res://assets/menu_offline.svg")
 const LOCAL_ART = preload("res://assets/menu_local.svg")
-const CARD := Rect2(402,286,636,138)
-const MODE := Rect2(430,515,580,116)
+# Eight-unit layout grid; one strong action, one quiet secondary surface.
+const CARD := Rect2(420,278,600,124)
+const MODE := Rect2(440,520,560,104)
+const SHEET_TOP := 448.0
+const SHEET_WIDTH := 800.0
+const CARD_RADIUS := 16
 const MINT := Color("#79dec0")
 const INK := Color("#eff6f8")
 var opened := false
@@ -30,8 +34,8 @@ func _ready() -> void:
 	bold.variation_embolden = 0.85
 	sport = FontVariation.new()
 	sport.base_font = regular
-	sport.variation_embolden = 1.25
-	sport.variation_transform = Transform2D(Vector2(1.04,0),Vector2(-0.15,1),Vector2.ZERO)
+	sport.variation_embolden = 1.05
+	sport.variation_transform = Transform2D(Vector2(1.0,0),Vector2(-0.10,1),Vector2.ZERO)
 	showcase = Showcase.new()
 	add_child(showcase)
 	get_viewport().size_changed.connect(_layout)
@@ -56,17 +60,21 @@ func _ease() -> float:
 	return UI.ease(progress)
 
 func _sheet_offset() -> float:
-	return (viewport_bounds.end.y-458.0)*(1.0-_ease())
+	return (viewport_bounds.end.y-SHEET_TOP+2.0)*(1.0-_ease())
 
 func _mode_rect() -> Rect2:
 	return Rect2(MODE.position+Vector2(0,_sheet_offset()),MODE.size)
+
+func _sheet_rect() -> Rect2:
+	var offset := _sheet_offset()
+	return Rect2(720.0-SHEET_WIDTH*0.5,SHEET_TOP+offset,SHEET_WIDTH,viewport_bounds.end.y-SHEET_TOP+32.0)
 
 func _hit(p: Vector2) -> String:
 	if CARD.has_point(p):
 		return "offline"
 	if opened and progress>=0.95 and _mode_rect().has_point(p):
 		return "local"
-	if opened and p.y<458.0:
+	if opened and not _sheet_rect().has_point(p):
 		return "dismiss"
 	return ""
 
@@ -102,7 +110,7 @@ func _start_match() -> void:
 		push_error("Could not launch Pass & Play: %s" % error)
 
 func _back() -> void:
-	if opened:
+	if opened or progress>0.0:
 		opened = false
 		pointer = -2
 		pressed = ""
@@ -142,64 +150,66 @@ func _text(value: String,at: Vector2,size: int,face: Font,tint: Color,centered: 
 	draw_string(face,Vector2(x,at.y),value,HORIZONTAL_ALIGNMENT_LEFT,-1,size,tint)
 
 func _logo() -> void:
-	# An original scalable wordmark, built from independent artwork and
-	# live font rendering. No menu text is baked into a mockup.
-	draw_texture_rect(EMBLEM,Rect2(430,28,580,238),false)
-	var size := 70
+	# The brand lockup is deliberately smaller than the main action area.
+	# A separate illustrated ball mark, clean wordmark and no heavy outline.
+	draw_texture_rect(EMBLEM,Rect2(684,48,72,72),false)
+	var size := 64
 	var a := sport.get_string_size("Break",HORIZONTAL_ALIGNMENT_LEFT,-1,size).x
 	var b := sport.get_string_size(" & ",HORIZONTAL_ALIGNMENT_LEFT,-1,size).x
 	var c := sport.get_string_size("Dish",HORIZONTAL_ALIGNMENT_LEFT,-1,size).x
 	var x := 720.0-(a+b+c)*0.5
-	var y := 181.0
 	var parts := ["Break"," & ","Dish"]
-	var colours := [INK,MINT,INK]
+	var colours := [UI.INK,UI.PRIMARY,UI.INK]
 	var advances := [a,b,c]
-	for i in range(3):
-		draw_string_outline(sport,Vector2(x,y+4),parts[i],HORIZONTAL_ALIGNMENT_LEFT,-1,size,14,Color("#07141c"))
-		draw_string_outline(sport,Vector2(x,y),parts[i],HORIZONTAL_ALIGNMENT_LEFT,-1,size,8,Color("#0a1922"))
-		_text(parts[i],Vector2(x,y),size,sport,colours[i])
-		x += advances[i]
+	for k in range(3):
+		_text(parts[k],Vector2(x+1,181),size,sport,Color("#08131b"))
+		_text(parts[k],Vector2(x,178),size,sport,colours[k])
+		x += advances[k]
 
-func _chevron(at: Vector2,down: bool) -> void:
-	var points := PackedVector2Array([Vector2(-7,-13),Vector2(6,0),Vector2(-7,13)])
-	if down:
-		points = PackedVector2Array([Vector2(-13,-6),Vector2(0,7),Vector2(13,-6)])
-	for i in range(2):
-		draw_line(at+points[i],at+points[i+1],MINT,5.0,true)
-	for p in points:
-		draw_circle(at+p,2.5,MINT,true,-1,true)
+func _chevron(at: Vector2,angle: float,tint: Color=UI.PRIMARY) -> void:
+	var points := PackedVector2Array([Vector2(-5,-10),Vector2(5,0),Vector2(-5,10)])
+	for k in range(2):
+		draw_line(at+points[k].rotated(angle),at+points[k+1].rotated(angle),tint,3.5,true)
 
 func _card(rect: Rect2,highlight: bool,pushed: bool) -> void:
-	UI.floating(self,rect,1.0)
-	UI.panel(self,rect,UI.RAISED if pushed else UI.SURFACE,UI.PRIMARY if highlight else UI.EDGE,UI.RADIUS,1.0,2 if highlight else 1)
+	# Neutral card surface, one border, no nested frames or glowing edges.
+	# The saturated action affordance supplies the contrast.
+	var face := Color("#243842") if pushed else Color("#172730")
+	UI.panel(self,Rect2(rect.position+Vector2(0,5),rect.size),Color(0.01,0.03,0.04,0.45),Color.TRANSPARENT,CARD_RADIUS,1.0,0)
+	UI.panel(self,rect,face,Color("#48606a") if highlight else UI.EDGE,CARD_RADIUS,1.0,1)
+
+func _action_glyph(at: Vector2,angle: float,primary: bool) -> void:
+	var r := Rect2(at-Vector2(24,24),Vector2(48,48))
+	UI.panel(self,r,UI.PRIMARY if primary else UI.RAISED,Color.TRANSPARENT,UI.BUTTON_RADIUS,1.0,0)
+	_chevron(at,angle,Color("#102821") if primary else UI.PRIMARY)
 
 func _draw() -> void:
-	# Cover, rather than stretch, the illustration at any screen ratio.
-	var texture_size := BACKGROUND.get_size()
-	var factor := maxf(viewport_bounds.size.x/texture_size.x,viewport_bounds.size.y/texture_size.y)
-	var background_size := texture_size*factor
-	draw_texture_rect(BACKGROUND,Rect2(viewport_bounds.get_center()-background_size*0.5,background_size),false)
+	# Cover the room and separately rendered low-angle product shot.
+	var factor := maxf(viewport_bounds.size.x/DESIGN.x,viewport_bounds.size.y/DESIGN.y)
+	var background_size := DESIGN*factor
+	var background_rect := Rect2(viewport_bounds.get_center()-background_size*0.5,background_size)
+	draw_texture_rect(BACKGROUND,background_rect,false)
 	if showcase!=null and showcase.texture!=null:
-		draw_texture_rect(showcase.texture,Rect2(viewport_bounds.get_center()-background_size*0.5,background_size),false)
-	draw_rect(viewport_bounds,Color(0.015,0.035,0.055,0.24))
+		draw_texture_rect(showcase.texture,background_rect,false)
+	# Subdued edges and a dark wash give the brand and controls priority.
+	draw_rect(viewport_bounds,Color(0.012,0.027,0.042,0.12))
 	_logo()
 	if progress>0.0:
-		draw_rect(viewport_bounds,Color(UI.SCRIM,0.58*_ease()))
+		draw_rect(viewport_bounds,Color(UI.SCRIM,0.52*_ease()))
 	_card(CARD,true,pressed=="offline")
-	draw_texture_rect(OFFLINE_ART,Rect2(427,303,118,104),false)
-	draw_line(Vector2(565,312),Vector2(565,398),Color("#44716f"),1.0,true)
-	_text("Play Offline",Vector2(595,370),44,bold,INK)
-	_chevron(Vector2(989,355),opened)
+	draw_texture_rect(OFFLINE_ART,Rect2(CARD.position+Vector2(24,22),Vector2(96,80)),false)
+	_text("Play Offline",Vector2(CARD.position.x+148,CARD.get_center().y+15),42,bold,INK)
+	_action_glyph(Vector2(CARD.end.x-48,CARD.get_center().y),PI*0.5*_ease(),true)
 	if progress<=0.0:
 		return
-	var offset := _sheet_offset()
-	var sheet := Rect2(Vector2(viewport_bounds.position.x,458.0+offset),Vector2(viewport_bounds.size.x,viewport_bounds.end.y-458.0+40.0))
-	UI.floating(self,sheet,1.0,24)
-	draw_colored_polygon(PackedVector2Array([Vector2(696,459+offset),Vector2(720,441+offset),Vector2(744,459+offset)]),MINT)
+	var sheet := _sheet_rect()
+	UI.floating(self,sheet,1.0,UI.RADIUS)
+	# A quiet handle makes the sheet a distinct, dismissible layer.
+	UI.panel(self,Rect2(690,sheet.position.y+14,60,5),Color("#5a6b73"),Color.TRANSPARENT,3,1.0,0)
 	var r := _mode_rect()
 	_card(r,false,pressed=="local")
-	draw_texture_rect(LOCAL_ART,Rect2(r.position+Vector2(24,19),Vector2(78,78)),false)
-	draw_line(r.position+Vector2(121,22),r.position+Vector2(121,94),Color("#44716f"),1.0,true)
-	_text("Pass & Play",r.position+Vector2(150,51),38,bold,INK)
-	_text("2 players on one device",r.position+Vector2(151,80),21,regular,Color("#a9c0c7"))
-	_chevron(r.position+Vector2(r.size.x-48,58),false)
+	UI.panel(self,Rect2(r.position+Vector2(20,20),Vector2(64,64)),UI.RAISED,Color.TRANSPARENT,UI.BUTTON_RADIUS,1.0,0)
+	draw_texture_rect(LOCAL_ART,Rect2(r.position+Vector2(32,32),Vector2(40,40)),false)
+	_text("Pass & Play",r.position+Vector2(108,45),32,bold,INK)
+	_text("2 players on one device",r.position+Vector2(108,73),20,regular,UI.MUTED)
+	_action_glyph(Vector2(r.end.x-42,r.get_center().y),0.0,false)

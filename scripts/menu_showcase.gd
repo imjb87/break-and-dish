@@ -9,12 +9,14 @@ var texture: Texture2D
 func _ready() -> void:
 	var sim = Physics.new()
 	sim.empty_table()
-	sim.place_white(Vector2(550,478))
-	sim.place_object(8,Vector2(278,523))
-	sim.place_object(3,Vector2(370,419))
-	sim.place_object(12,Vector2(968,516))
-	sim.place_object(6,Vector2(860,420))
-	sim.place_object(10,Vector2(1010,370))
+	# Compose foreground subjects rather than showing the whole table.
+	# Ball scale stays physical; only the showcase camera changes.
+	sim.place_white(Vector2(490,575))
+	sim.place_object(8,Vector2(435,591))
+	sim.place_object(3,Vector2(432,520))
+	sim.place_object(12,Vector2(820,581))
+	sim.place_object(6,Vector2(903,526))
+	sim.place_object(10,Vector2(865,454))
 	var grain := Image.create(128,128,false,Image.FORMAT_RGB8)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4185
@@ -29,26 +31,35 @@ func _ready() -> void:
 	renderer.image.hide()
 	renderer.view.size = Vector2i(1440,720)
 	renderer.view.msaa_3d = Viewport.MSAA_2X
-	# A low three-quarter view, framing the table below the wordmark.
-	renderer.camera.position = Vector3(0,1.80,2.45)
-	renderer.camera.look_at(Vector3(0,0,-0.50),Vector3.UP)
-	renderer.camera.set_orthogonal(1.12,0.01,8.0)
+	# Near cloth-level perspective like a real pool-room product photo.
+	# The distant rail stays low enough to leave a clean dark hero area.
+	renderer.camera.position = Vector3(0,0.23,0.80)
+	renderer.camera.look_at(Vector3(0,0.085,-0.54),Vector3.UP)
+	renderer.camera.set_perspective(46.0,0.02,8.0)
 	for i in range(sim.balls.size()):
 		var ball = sim.balls[i]
 		var mesh: MeshInstance3D = renderer.balls[i]
 		mesh.visible = ball.active
-		renderer.contacts[i].hide()
+		var contact: MeshInstance3D = renderer.contacts[i]
+		contact.visible = ball.active
 		if not ball.active:
 			continue
 		mesh.position = Renderer.point(ball.pos,ball.radius)
 		mesh.scale = Vector3.ONE*ball.radius*Renderer.S
+		contact.position = Renderer.point(ball.pos+Vector2(ball.radius*0.19,ball.radius*0.27),0.12)
+		contact.scale = Vector3(ball.radius*1.48*Renderer.S,1.0,ball.radius*1.36*Renderer.S)
 		var material := mesh.material_override as ShaderMaterial
 		material.set_shader_parameter("ball_kind",ball.kind)
 		material.set_shader_parameter("ball_number",float(ball.number))
-		material.set_shader_parameter("axis_x",ball.orientation.x)
-		material.set_shader_parameter("axis_y",ball.orientation.y)
-		material.set_shader_parameter("axis_z",ball.orientation.z)
+		var facing := Basis(Vector3.RIGHT,-1.13) if ball.number in [8,12] else ball.orientation
+		material.set_shader_parameter("axis_x",facing.x)
+		material.set_shader_parameter("axis_y",facing.y)
+		material.set_shader_parameter("axis_z",facing.z)
 	renderer.cue.hide()
+	# The existing physically shaded meshes receive softer studio light.
+	for node in renderer.world.get_children():
+		if node is DirectionalLight3D:
+			node.light_energy *= 1.22
 	# Cabinet fascia gives the low camera real depth rather than a flat
 	# illustration. Keep it below the playing bed and pocket wells.
 	var cabinet := BoxMesh.new()
