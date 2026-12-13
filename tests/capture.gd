@@ -267,6 +267,9 @@ func _capture() -> void:
 	var cancel_ok: bool = scene.referee.phase==Match.Phase.FRAME_OVER
 	scene._begin(0,scene.NEXT_FRAME.get_center())
 	scene._end(0,scene.NEXT_FRAME.get_center(),false)
+	scene._process(0.07)
+	var replay_motion_ok: bool = scene.replay_transition and scene.modal_progress>0.0 and scene.modal_progress<1.0
+	scene._process(0.3)
 	var replay_ok: bool = scene.referee.phase==Match.Phase.AIM and scene.referee.breaker==1-old_breaker and scene.referee.scores[1]==old_score and scene.referee.clock==45.0
 	scene.match_mode = false
 	scene._layout()
@@ -280,7 +283,7 @@ func _capture() -> void:
 	var depth_ok := await _spatial_pocket_check(scene)
 	var cue_ok := await _spatial_cue_check(scene)
 	var numbers_ok := await _spatial_numbers_check(scene)
-	quit(0 if result==OK and spin_result==OK and action_result==OK and wide_result==OK and tray_result==OK and power_result==OK and matched_result==OK and hud_result==OK and match_hud_result==OK and match_compact_result==OK and match_controls_result==OK and match_end_result==OK and foul_result==OK and hand_result==OK and group_notice_ok and group_notice_result==OK and notice_ok and hand_ok and entering_ok and arrived_ok and avatar_alignment_ok and outside_ok and cancel_ok and replay_ok and match_open_result==OK and match_other_result==OK and match_layout_wide and match_layout_compact and ring_ok and match_spin_result==OK and match_spin_ok and fade_ok and match_return_result==OK and pickup_result==OK and legacy_result==OK and spatial_ok and mask_ok and depth_ok and cue_ok and numbers_ok and _number_atlas_clear(scene.NUMBERS.get_image()) else 1)
+	quit(0 if result==OK and spin_result==OK and action_result==OK and wide_result==OK and tray_result==OK and power_result==OK and matched_result==OK and hud_result==OK and match_hud_result==OK and match_compact_result==OK and match_controls_result==OK and match_end_result==OK and foul_result==OK and hand_result==OK and group_notice_ok and group_notice_result==OK and notice_ok and hand_ok and entering_ok and arrived_ok and avatar_alignment_ok and outside_ok and cancel_ok and replay_motion_ok and replay_ok and match_open_result==OK and match_other_result==OK and match_layout_wide and match_layout_compact and ring_ok and match_spin_result==OK and match_spin_ok and fade_ok and match_return_result==OK and pickup_result==OK and legacy_result==OK and spatial_ok and mask_ok and depth_ok and cue_ok and numbers_ok and _number_atlas_clear(scene.NUMBERS.get_image()) else 1)
 
 func _pocket_mask_check(scene: Node2D) -> bool:
 	var viewport := SubViewport.new()

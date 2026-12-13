@@ -10,7 +10,7 @@ func _test() -> void:
 	var menu = current_scene
 	await RenderingServer.frame_post_draw
 	var home_ok: bool = root.get_texture().get_image().save_png("user://menu_home.png")==OK
-	var initial_ok: bool = not menu.opened and not menu.launching and menu.get_child_count()==0
+	var initial_ok: bool = not menu.opened and not menu.launching and menu.get_child_count()==1 and menu.showcase.texture!=null
 	menu._press(0,menu.CARD.get_center())
 	menu._release(0,menu.CARD.get_center(),true)
 	var cancel_ok: bool = not menu.opened
@@ -50,6 +50,8 @@ func _test() -> void:
 	game._begin(0,game._match_menu_button().get_center())
 	game._end(0,game._match_menu_button().get_center(),false)
 	var drop_ok: bool = game.game_menu==game.GameMenu.DROPDOWN and game._match_layout_clear()
+	game._process(0.08)
+	var drop_motion_ok: bool = game.dropdown_progress>0.0 and game.dropdown_progress<1.0
 	game._process(1.0)
 	var pause_ok: bool = game.referee.clock==game_clock and game.sim.balls[0].pos==white_at
 	await process_frame
@@ -70,11 +72,18 @@ func _test() -> void:
 	game._begin(0,Vector2(550,360))
 	game._end(0,Vector2(550,360),false)
 	var outside_ok: bool = game.game_menu==game.GameMenu.CLOSED and game.sim.balls[0].pos==white_at and game.stroke_left==0.0
+	game._process(0.09)
+	var exit_motion_ok: bool = game.dropdown_progress>0.0 and game.dropdown_progress<1.0 and game.referee.clock==game_clock
+	game._process(0.3)
 	game._begin(0,game._match_menu_button().get_center())
 	game._end(0,game._match_menu_button().get_center(),false)
+	game._process(0.4)
 	game._begin(0,game._leave_dropdown().get_center())
 	game._end(0,game._leave_dropdown().get_center(),false)
 	var confirm_ok: bool = game.game_menu==game.GameMenu.CONFIRM
+	game._process(0.08)
+	var confirm_motion_ok: bool = game.confirm_progress>0.0 and game.confirm_progress<1.0
+	game._process(0.4)
 	await process_frame
 	await RenderingServer.frame_post_draw
 	var confirm_capture: bool = root.get_texture().get_image().save_png("user://menu_game_leave.png")==OK
@@ -85,6 +94,7 @@ func _test() -> void:
 	game._end(0,game.LEAVE_CANCEL.get_center(),false)
 	var resume_ok: bool = game.game_menu==game.GameMenu.CLOSED and game.referee.clock==game_clock and game.sim.balls[0].pos==white_at and game.spin==Vector2(0.2,-0.3)
 	game._process(0.25)
+	game._process(0.25)
 	resume_ok = resume_ok and game.referee.clock<game_clock
 	# Android back uses the identical confirmation and cannot skip it.
 	game._match_back()
@@ -92,11 +102,13 @@ func _test() -> void:
 	game._match_back()
 	back_ok = back_ok and game.game_menu==game.GameMenu.CLOSED
 	game._match_back()
+	game._process(0.4)
 	game._begin(0,game.LEAVE_CONFIRM.get_center())
 	game._end(0,game.LEAVE_CONFIRM.get_center(),false)
+	game._process(0.4)
 	await process_frame
 	await process_frame
 	var leave_ok: bool = current_scene!=null and current_scene.scene_file_path=="res://scenes/main_menu.tscn" and not current_scene.opened
-	var checks := [home_ok,initial_ok,cancel_ok,moving_ok,drawer_ok,dismiss_ok,wide_ok,game_ok,drop_ok,pause_ok,dropdown_capture,native_ok,outside_ok,confirm_ok,confirm_capture,cancelled_touch_ok,resume_ok,back_ok,leave_ok]
+	var checks := [home_ok,initial_ok,cancel_ok,moving_ok,drawer_ok,dismiss_ok,wide_ok,game_ok,drop_ok,drop_motion_ok,exit_motion_ok,confirm_motion_ok,pause_ok,dropdown_capture,native_ok,outside_ok,confirm_ok,confirm_capture,cancelled_touch_ok,resume_ok,back_ok,leave_ok]
 	print("Menu checks: ",checks)
 	quit(1 if checks.has(false) else 0)

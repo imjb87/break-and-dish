@@ -20,6 +20,7 @@ const MATCH_AVATAR_LEFT := Rect2(506,-29,70,70)
 const MATCH_AVATAR_RIGHT := Rect2(704,-29,70,70)
 const FRAME_MODAL := Rect2(374,208,532,304)
 const NEXT_FRAME := Rect2(485,424,310,60)
+const UI = preload("res://scripts/ui_theme.gd")
 const LEAVE_MODAL := Rect2(354,219,572,282)
 const LEAVE_CANCEL := Rect2(390,406,238,60)
 const LEAVE_CONFIRM := Rect2(652,406,238,60)
@@ -140,6 +141,9 @@ var modal_layer: Node2D
 var modal_progress := 0.0
 var replay_pressed := false
 var game_menu := GameMenu.CLOSED
+var dropdown_progress := 0.0
+var confirm_progress := 0.0
+var replay_transition := false
 var menu_pressed := ""
 var menu_hover := false
 var leaving_match := false
@@ -278,10 +282,13 @@ func _layout() -> void:
 func _process(delta: float) -> void:
 	# Local pass-and-play is paused while the menu is open, including an
 	# in-flight shot, the shot clock and the referee's notification timer.
-	if match_mode and (game_menu!=GameMenu.CLOSED or leaving_match):
-		if dirty:
-			_redraw_match()
-		return
+	if match_mode:
+		var paused := game_menu!=GameMenu.CLOSED or dropdown_progress>0.0 or confirm_progress>0.0 or leaving_match or replay_transition
+		_update_overlay_motion(delta)
+		if paused:
+			if dirty:
+				_redraw_match()
+			return
 	if match_mode:
 		_tick_match(delta)
 	var target_slide := 1.0 if sim.moving() or not sim.balls[0].active or _white_pickup_visible() else 0.0
@@ -413,10 +420,8 @@ func _leave_match() -> void:
 	if leaving_match:
 		return
 	leaving_match = true
-	var error := get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
-	if error!=OK:
-		leaving_match = false
-		push_error("Could not return to main menu: %s" % error)
+	game_menu = GameMenu.CLOSED
+	dirty = true
 
 func _match_menu_button() -> Rect2:
 	var edge := (1280.0-screen_size.x)*0.5
@@ -432,6 +437,8 @@ func _leave_dropdown() -> Rect2:
 
 func _menu_action_at(p: Vector2) -> String:
 	if game_menu==GameMenu.CONFIRM:
+		if confirm_progress<0.95:
+			return ""
 		if LEAVE_CANCEL.has_point(p):
 			return "cancel"
 		if LEAVE_CONFIRM.has_point(p):
@@ -440,7 +447,7 @@ func _menu_action_at(p: Vector2) -> String:
 	if _match_menu_button().has_point(p):
 		return "toggle"
 	if game_menu==GameMenu.DROPDOWN:
-		return "leave" if _leave_dropdown().has_point(p) else "dismiss"
+		return "leave" if dropdown_progress>=0.95 and _leave_dropdown().has_point(p) else ("dismiss" if not _leave_dropdown().has_point(p) else "")
 	return ""
 
 func _finish_menu_action(action: String) -> void:
@@ -505,7 +512,9 @@ func _reset_rect() -> Rect2:
 	return Rect2(1296.0+side_right_delta-30.0,85,60,50) if editor_mode else RESET_RECT
 
 func _begin(id: int,p: Vector2) -> void:
-	if pointer != -2 or leaving_match:
+	if pointer != -2 or leaving_match or replay_transition:
+		return
+	if match_mode and game_menu==GameMenu.CLOSED and (dropdown_progress>0.0 or confirm_progress>0.0):
 		return
 	if match_mode and (game_menu!=GameMenu.CLOSED or (not spin_open and spin_tween<=0.0 and referee.phase!=Match.Phase.FRAME_OVER and _match_menu_button().has_point(p))):
 		# All touches are captured by the open menu; none reach the cue.
@@ -655,8 +664,7 @@ func _end(id: int,p: Vector2,cancelled: bool) -> void:
 		gesture = ""
 		replay_pressed = false
 		if replay:
-			referee.reset_frame(1-referee.breaker)
-			_reset()
+			replay_transition = true
 		dirty = true
 		return
 	if match_mode and referee.phase!=Match.Phase.AIM:
@@ -719,6 +727,9 @@ func _set_spin(p: Vector2) -> void:
 
 func _reset() -> void:
 	game_menu = GameMenu.CLOSED
+	dropdown_progress = 0.0
+	confirm_progress = 0.0
+	replay_transition = false
 	menu_pressed = ""
 	menu_hover = false
 	leaving_match = false
@@ -1256,6 +1267,25 @@ func _cancel_match_input() -> void:
 	stroke_left = 0.0
 	dirty = true
 
+func _update_overlay_motion(delta: float) -> void:
+	var drop_next := UI.advance(dropdown_progress,game_menu==GameMenu.DROPDOWN,delta)
+	var confirm_next := UI.advance(confirm_progress,game_menu==GameMenu.CONFIRM and not leaving_match,delta)
+	if drop_next!=dropdown_progress or confirm_next!=confirm_progress:
+		dropdown_progress = drop_next
+		confirm_progress = confirm_next
+		dirty = true
+	if replay_transition:
+		modal_progress = UI.advance(modal_progress,false,delta)
+		dirty = true
+		if modal_progress<=0.0:
+			referee.reset_frame(1-referee.breaker)
+			_reset()
+	if leaving_match and confirm_progress<=0.0 and dropdown_progress<=0.0:
+		var error := get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+		if error!=OK:
+			leaving_match = false
+			push_error("Could not return to main menu: %s" % error)
+
 func _tick_match(delta: float) -> void:
 	if referee.phase!=Match.Phase.AIM:
 		return
@@ -1470,7 +1500,7 @@ func _foul_notice() -> String:
 
 func _update_match_feedback(delta: float) -> void:
 	var target_modal := 1.0 if referee.phase==Match.Phase.FRAME_OVER else 0.0
-	var next_modal := move_toward(modal_progress,target_modal,delta/0.22)
+	var next_modal := UI.advance(modal_progress,target_modal>0.0,delta)
 	if next_modal!=modal_progress:
 		modal_progress = next_modal
 		dirty = true
@@ -1587,45 +1617,49 @@ func _draw_match_overlays() -> void:
 	_draw_frame_modal()
 	if not match_mode:
 		return
-	if game_menu==GameMenu.DROPDOWN:
+	if dropdown_progress>0.0:
+		var t := UI.ease(dropdown_progress)
 		var rect := _leave_dropdown()
-		_modal_box(Rect2(rect.position+Vector2(0,4),rect.size),Color("#050b11"),10,0.65)
-		_modal_box(rect,Color("#34464d"),10,1.0)
-		_modal_box(rect.grow(-1),Color("#243943") if menu_pressed=="leave" and menu_hover else Color("#14232e"),9,1.0)
-		# Exit glyph with a clear textual action, matching the HUD's palette.
+		modal_layer.draw_set_transform(Vector2(0,-12*(1.0-t)))
+		UI.floating(modal_layer,rect,t,UI.BUTTON_RADIUS)
+		if menu_pressed=="leave" and menu_hover:
+			UI.panel(modal_layer,rect.grow(-2),UI.RAISED,Color.TRANSPARENT,9,t,0)
 		var at := rect.position+Vector2(23,27)
-		modal_layer.draw_polyline(PackedVector2Array([at+Vector2(1,-10),at+Vector2(-9,-10),at+Vector2(-9,10),at+Vector2(1,10)]),HUD_SECONDARY,2.0,true)
-		modal_layer.draw_line(at+Vector2(-2,0),at+Vector2(10,0),HUD_URGENT,2.2,true)
-		modal_layer.draw_polyline(PackedVector2Array([at+Vector2(5,-5),at+Vector2(10,0),at+Vector2(5,5)]),HUD_URGENT,2.2,true)
-		_modal_text(rect.get_center()+Vector2(15,7),"Leave",20,HUD_PRIMARY,1.0)
-	elif game_menu==GameMenu.CONFIRM:
+		modal_layer.draw_polyline(PackedVector2Array([at+Vector2(1,-10),at+Vector2(-9,-10),at+Vector2(-9,10),at+Vector2(1,10)]),Color(UI.MUTED,t),2.0,true)
+		modal_layer.draw_line(at+Vector2(-2,0),at+Vector2(10,0),Color(UI.DANGER,t),2.2,true)
+		modal_layer.draw_polyline(PackedVector2Array([at+Vector2(5,-5),at+Vector2(10,0),at+Vector2(5,5)]),Color(UI.DANGER,t),2.2,true)
+		_modal_text(rect.get_center()+Vector2(15,7),"Leave",20,UI.INK,t)
+		modal_layer.draw_set_transform(Vector2.ZERO)
+	if confirm_progress>0.0:
+		var t := UI.ease(confirm_progress)
 		var screen := Rect2((Vector2(1280,720)-screen_size)*0.5,screen_size)
-		modal_layer.draw_rect(screen,Color(0.01,0.025,0.04,0.72))
-		_modal_box(Rect2(LEAVE_MODAL.position+Vector2(0,7),LEAVE_MODAL.size),Color("#050b11"),18,0.78)
-		_modal_box(LEAVE_MODAL,Color("#344650"),18,1.0)
-		_modal_box(LEAVE_MODAL.grow(-1),Color("#111e28"),17,1.0)
-		_modal_text(Vector2(640,280),"Leave game?",36,HUD_PRIMARY,1.0)
-		_modal_text(Vector2(640,329),"Are you sure you want to leave?",24,HUD_PRIMARY,1.0,false)
-		_modal_text(Vector2(640,365),"Your current game will be lost.",20,HUD_SECONDARY,1.0,false)
-		_modal_box(LEAVE_CANCEL,Color("#1f6c59") if menu_pressed=="cancel" and menu_hover else Color("#42c79b"),11,1.0)
-		_modal_text(LEAVE_CANCEL.get_center()+Vector2(0,8),"Cancel",23,Color("#071e19"),1.0)
-		_modal_box(LEAVE_CONFIRM,Color("#793c42") if menu_pressed=="confirm" and menu_hover else Color("#553039"),11,1.0)
-		_modal_text(LEAVE_CONFIRM.get_center()+Vector2(0,8),"Leave",23,HUD_PRIMARY,1.0)
+		modal_layer.draw_rect(screen,Color(UI.SCRIM,0.68*t))
+		modal_layer.draw_set_transform(Vector2(0,22*(1.0-t)))
+		UI.floating(modal_layer,LEAVE_MODAL,t)
+		_modal_text(Vector2(640,280),"Leave game?",36,UI.INK,t)
+		_modal_text(Vector2(640,329),"Are you sure you want to leave?",24,UI.INK,t,false)
+		_modal_text(Vector2(640,365),"Your current game will be lost.",20,UI.MUTED,t,false)
+		UI.button(modal_layer,LEAVE_CANCEL,"primary",menu_pressed=="cancel" and menu_hover,t)
+		_modal_text(LEAVE_CANCEL.get_center()+Vector2(0,8),"Cancel",23,Color("#071e19"),t)
+		UI.button(modal_layer,LEAVE_CONFIRM,"danger",menu_pressed=="confirm" and menu_hover,t)
+		_modal_text(LEAVE_CONFIRM.get_center()+Vector2(0,8),"Leave",23,UI.INK,t)
+		modal_layer.draw_set_transform(Vector2.ZERO)
 
 func _draw_frame_modal() -> void:
 	if not match_mode or referee.phase!=Match.Phase.FRAME_OVER or modal_progress<=0.0:
 		return
-	var t := smoothstep(0.0,1.0,modal_progress)
+	var t := UI.ease(modal_progress)
 	modal_layer.draw_rect(Rect2((Vector2(1280,720)-screen_size)*0.5,screen_size),Color(0.01,0.025,0.04,0.64*t))
-	_modal_box(Rect2(FRAME_MODAL.position+Vector2(0,6),FRAME_MODAL.size),Color("#050b11"),18,t*0.7)
-	_modal_box(FRAME_MODAL,Color("#111e28"),18,t)
+	modal_layer.draw_set_transform(Vector2(0,22*(1.0-t)))
+	UI.floating(modal_layer,FRAME_MODAL,t)
 	_modal_text(Vector2(640,263),"Frame Over",38,HUD_PRIMARY,t)
 	_modal_text(Vector2(640,300),_player_name(referee.winner)+" wins this frame!",23,HUD_SECONDARY,t)
 	if referee.message.begins_with("Illegal eight-ball"):
 		_modal_text(Vector2(640,330),"Illegal black ball",16,HUD_URGENT,t,false)
 	_modal_text(Vector2(640,382),"%d  –  %d" % [referee.scores[0],referee.scores[1]],54,HUD_PRIMARY,t)
-	_modal_box(NEXT_FRAME,Color("#209f78") if replay_pressed else Color("#42c79b"),12,t)
+	UI.button(modal_layer,NEXT_FRAME,"primary",replay_pressed,t)
 	_modal_text(Vector2(640,461),"Play Again",25,Color("#071e19"),t)
+	modal_layer.draw_set_transform(Vector2.ZERO)
 
 func _match_layout_clear() -> bool:
 	var bounds := CABINET_BOUNDS

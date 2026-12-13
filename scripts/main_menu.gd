@@ -2,6 +2,8 @@ extends Node2D
 ## Landscape main menu. One functional mode; no gameplay node or clock
 ## exists until the local two-player mode is selected.
 const DESIGN := Vector2(1440,720)
+const UI = preload("res://scripts/ui_theme.gd")
+const Showcase = preload("res://scripts/menu_showcase.gd")
 const BACKGROUND = preload("res://assets/menu_lounge.svg")
 const EMBLEM = preload("res://assets/menu_emblem.svg")
 const OFFLINE_ART = preload("res://assets/menu_offline.svg")
@@ -19,6 +21,7 @@ var viewport_bounds := Rect2(Vector2.ZERO,DESIGN)
 var regular: Font
 var bold: FontVariation
 var sport: FontVariation
+var showcase: Node2D
 
 func _ready() -> void:
 	regular = ThemeDB.fallback_font
@@ -29,6 +32,8 @@ func _ready() -> void:
 	sport.base_font = regular
 	sport.variation_embolden = 1.25
 	sport.variation_transform = Transform2D(Vector2(1.04,0),Vector2(-0.15,1),Vector2.ZERO)
+	showcase = Showcase.new()
+	add_child(showcase)
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 
@@ -42,13 +47,13 @@ func _layout() -> void:
 	queue_redraw()
 
 func _process(delta: float) -> void:
-	var next := move_toward(progress,1.0 if opened else 0.0,delta/0.30)
+	var next := UI.advance(progress,opened,delta)
 	if not is_equal_approx(next,progress):
 		progress = next
 		queue_redraw()
 
 func _ease() -> float:
-	return 1.0-pow(1.0-progress,3.0)
+	return UI.ease(progress)
 
 func _sheet_offset() -> float:
 	return (viewport_bounds.end.y-458.0)*(1.0-_ease())
@@ -130,13 +135,7 @@ func _input(event: InputEvent) -> void:
 				opened = true
 
 func _panel(rect: Rect2,fill: Color,edge: Color,radius: int,weight: int=1) -> void:
-	var style := StyleBoxFlat.new()
-	style.bg_color = fill
-	style.border_color = edge
-	style.set_border_width_all(weight)
-	style.set_corner_radius_all(radius)
-	style.anti_aliasing = true
-	draw_style_box(style,rect)
+	UI.panel(self,rect,fill,edge,radius,1.0,weight)
 
 func _text(value: String,at: Vector2,size: int,face: Font,tint: Color,centered: bool=false) -> void:
 	var x := at.x-face.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x*0.5 if centered else at.x
@@ -171,12 +170,8 @@ func _chevron(at: Vector2,down: bool) -> void:
 		draw_circle(at+p,2.5,MINT,true,-1,true)
 
 func _card(rect: Rect2,highlight: bool,pushed: bool) -> void:
-	_panel(Rect2(rect.position+Vector2(0,8),rect.size),Color(0.01,0.03,0.04,0.64),Color(0,0,0,0),19,0)
-	if highlight:
-		_panel(rect.grow(5),Color(0.20,0.82,0.65,0.07),Color(0.38,0.93,0.77,0.13),21,2)
-	_panel(rect,Color("#173f47") if pushed else Color("#142e38"),MINT if highlight else Color("#4f817e"),18,2)
-	_panel(rect.grow(-5),Color("#16343e") if not pushed else Color("#1b454c"),Color("#28515b"),14,1)
-	draw_line(rect.position+Vector2(23,5),rect.position+Vector2(rect.size.x-23,5),Color(MINT,0.24),1.0,true)
+	UI.floating(self,rect,1.0)
+	UI.panel(self,rect,UI.RAISED if pushed else UI.SURFACE,UI.PRIMARY if highlight else UI.EDGE,UI.RADIUS,1.0,2 if highlight else 1)
 
 func _draw() -> void:
 	# Cover, rather than stretch, the illustration at any screen ratio.
@@ -184,20 +179,22 @@ func _draw() -> void:
 	var factor := maxf(viewport_bounds.size.x/texture_size.x,viewport_bounds.size.y/texture_size.y)
 	var background_size := texture_size*factor
 	draw_texture_rect(BACKGROUND,Rect2(viewport_bounds.get_center()-background_size*0.5,background_size),false)
-	draw_rect(viewport_bounds,Color(0.015,0.035,0.055,0.14))
+	if showcase!=null and showcase.texture!=null:
+		draw_texture_rect(showcase.texture,Rect2(viewport_bounds.get_center()-background_size*0.5,background_size),false)
+	draw_rect(viewport_bounds,Color(0.015,0.035,0.055,0.24))
 	_logo()
 	if progress>0.0:
-		draw_rect(viewport_bounds,Color(0.01,0.02,0.035,0.40*_ease()))
+		draw_rect(viewport_bounds,Color(UI.SCRIM,0.58*_ease()))
 	_card(CARD,true,pressed=="offline")
 	draw_texture_rect(OFFLINE_ART,Rect2(427,303,118,104),false)
 	draw_line(Vector2(565,312),Vector2(565,398),Color("#44716f"),1.0,true)
-	_text("Play Offline",Vector2(595,370),48,sport,INK)
+	_text("Play Offline",Vector2(595,370),44,bold,INK)
 	_chevron(Vector2(989,355),opened)
 	if progress<=0.0:
 		return
 	var offset := _sheet_offset()
 	var sheet := Rect2(Vector2(viewport_bounds.position.x,458.0+offset),Vector2(viewport_bounds.size.x,viewport_bounds.end.y-458.0+40.0))
-	_panel(sheet,Color("#172631"),Color("#4d777c"),24,2)
+	UI.floating(self,sheet,1.0,24)
 	draw_colored_polygon(PackedVector2Array([Vector2(696,459+offset),Vector2(720,441+offset),Vector2(744,459+offset)]),MINT)
 	var r := _mode_rect()
 	_card(r,false,pressed=="local")
