@@ -355,6 +355,14 @@ func _process(delta: float) -> void:
 		queue_redraw()
 		dirty = false
 
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_WM_GO_BACK_REQUEST and is_inside_tree() and get_tree().current_scene==self:
+		if spin_open:
+			spin_open = false
+			dirty = true
+		else:
+			get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+
 func _input(event: InputEvent) -> void:
 	dirty = true
 	if event is InputEventScreenTouch:

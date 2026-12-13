@@ -84,10 +84,16 @@ jobs:
           set -o pipefail
           timeout 180s xvfb-run -a godot --path . --rendering-method gl_compatibility --resolution 1440x720 --script res://tests/capture.gd 2>&1 | tee /tmp/capture.log
           if grep -E 'Parse Error|SCRIPT ERROR|Failed to load script' /tmp/capture.log; then exit 1; fi
+      - name: Menu interaction and rendering
+        run: |
+          set -o pipefail
+          timeout 90s xvfb-run -a godot --path . --rendering-method gl_compatibility --resolution 1440x720 --script res://tests/menu_capture.gd 2>&1 | tee /tmp/menu.log
+          if grep -E 'Parse Error|SCRIPT ERROR|Failed to load script' /tmp/menu.log; then exit 1; fi
       - uses: actions/upload-artifact@v4
         with:
           name: reference-captures
           path: |
+            ~/.local/share/godot/app_userdata/Break & Dish/menu_*.png
             ~/.local/share/godot/app_userdata/Break & Dish/practice.png
             ~/.local/share/godot/app_userdata/Break & Dish/spin.png
             ~/.local/share/godot/app_userdata/Break & Dish/action.png
