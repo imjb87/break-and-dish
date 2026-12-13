@@ -147,11 +147,25 @@ func _capture() -> void:
 	var match_spin_ok: bool = spin_open_ok and not scene.spin_open and absf(scene.spin.y+0.5)<0.001
 	scene.spin = Vector2.ZERO
 	scene.spin_tween = 0.0
+	# Pot one selected ball; the next ball stays in its numbered slot.
+	scene._update_match_indicators(1.0)
+	var stable_slot: Vector2 = scene.hud_sprites[1].position
+	scene.sim.balls[1].active = false
+	scene._update_match_indicators(scene.HUD_FADE_SECONDS*0.5)
+	scene._sync_spheres()
+	var fade_mid: bool = scene.hud_sprites[0].visible and scene.hud_sprites[0].modulate.a>0.0 and scene.hud_sprites[0].modulate.a<1.0
+	var stable_ok: bool = scene.hud_sprites[1].position.distance_to(stable_slot)<0.01 and scene.hud_sprites[1].modulate.a>0.99
+	scene._update_match_indicators(scene.HUD_FADE_SECONDS)
+	scene._sync_spheres()
+	var fade_ok: bool = fade_mid and stable_ok and not scene.hud_sprites[0].visible
+	scene.sim.balls[1].active = true
+	scene._update_match_indicators(1.0)
 	for i in range(1,7):
 		var ball = scene.sim.balls[i]
 		ball.active = false
 		scene.sim.return_numbers.append(ball.number)
 		scene.return_progress.append(1.0)
+	scene._update_match_indicators(1.0)
 	scene.dirty = true
 	await process_frame
 	await RenderingServer.frame_post_draw
@@ -183,7 +197,7 @@ func _capture() -> void:
 	var depth_ok := await _spatial_pocket_check(scene)
 	var cue_ok := await _spatial_cue_check(scene)
 	var numbers_ok := await _spatial_numbers_check(scene)
-	quit(0 if result==OK and spin_result==OK and action_result==OK and wide_result==OK and tray_result==OK and power_result==OK and matched_result==OK and hud_result==OK and match_hud_result==OK and match_compact_result==OK and match_end_result==OK and match_open_result==OK and match_other_result==OK and match_layout_wide and match_layout_compact and match_spin_result==OK and match_spin_ok and match_return_result==OK and pickup_result==OK and legacy_result==OK and spatial_ok and mask_ok and depth_ok and cue_ok and numbers_ok else 1)
+	quit(0 if result==OK and spin_result==OK and action_result==OK and wide_result==OK and tray_result==OK and power_result==OK and matched_result==OK and hud_result==OK and match_hud_result==OK and match_compact_result==OK and match_end_result==OK and match_open_result==OK and match_other_result==OK and match_layout_wide and match_layout_compact and match_spin_result==OK and match_spin_ok and fade_ok and match_return_result==OK and pickup_result==OK and legacy_result==OK and spatial_ok and mask_ok and depth_ok and cue_ok and numbers_ok and _number_atlas_clear(scene.NUMBERS.get_image()) else 1)
 
 func _pocket_mask_check(scene: Node2D) -> bool:
 	var viewport := SubViewport.new()
@@ -362,3 +376,29 @@ func _spatial_numbers_check(scene: Node2D) -> bool:
 	saved = saved and root.get_texture().get_image().save_png("user://ball_inlays_angled.png")==OK
 	print("BALL INLAYS contrast passed ",readable,"/15")
 	return saved and readable==15
+
+# Check every double digit has clear separation and stays inside the ivory
+# inlay even with the three locator tabs. This is the shared real atlas.
+func _number_atlas_clear(atlas: Image) -> bool:
+	for number in range(10,16):
+		var columns := PackedInt32Array()
+		columns.resize(128)
+		for y in range(128):
+			for x in range(128):
+				if atlas.get_pixel(number*128+x,y).a>0.5:
+					columns[x] += 1
+					if Vector2(x-63.5,y-63.5).length()>49.5:
+						push_error("Number %d crowds inlay edge" % number)
+						return false
+		var gap := 0
+		var longest := 0
+		for x in range(45,84):
+			if columns[x]==0:
+				gap += 1
+				longest = maxi(longest,gap)
+			else:
+				gap = 0
+		if longest<3:
+			push_error("Number %d has insufficient digit spacing" % number)
+			return false
+	return true

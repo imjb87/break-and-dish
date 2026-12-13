@@ -33,19 +33,19 @@ void fragment(){
 		// Continuous dark circular inlay, with three rounded inward locator
 		// tabs. The numerals are set in warm ivory resin, not overlaid UI text.
 		float aa_ring=max(fwidth(r)*0.65,0.012);
-		float border = 1.0-smoothstep(0.49-aa_ring,0.49+aa_ring,r);
+		float border = 1.0-smoothstep(0.515-aa_ring,0.515+aa_ring,r);
 		base=mix(base,vec3(0.012,0.014,0.016),border);
-		float paper = 1.0-smoothstep(0.407-aa_ring,0.407+aa_ring,r);
+		float paper = 1.0-smoothstep(0.435-aa_ring,0.435+aa_ring,r);
 		for(int i=0;i<3;i++){
 			float angle=-1.5707963+float(i)*2.0943951;
-			vec2 tab=vec2(cos(angle),sin(angle))*0.411;
-			paper*=smoothstep(0.026,0.042,length(disc-tab));
+			vec2 tab=vec2(cos(angle),sin(angle))*0.439;
+			paper*=smoothstep(0.024,0.037,length(disc-tab));
 		}
 		base=mix(base,IVORY,paper);
 		vec2 glyph_uv = disc/1.04+0.5;
 		if(glyph_uv.x>=0.0 && glyph_uv.x<=1.0 && glyph_uv.y>=0.0 && glyph_uv.y<=1.0){
 			float ink = texture(numbers,vec2((ball_number+glyph_uv.x)/16.0,glyph_uv.y)).a;
-			base=mix(base,vec3(0.012),smoothstep(0.20,0.73,ink)*paper);
+			base=mix(base,vec3(0.012),smoothstep(0.12,0.65,ink)*paper);
 		}
 	}else{
 		// Six dark three-lobed training markers, as on the tournament cue ball.
