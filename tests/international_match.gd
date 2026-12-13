@@ -89,7 +89,7 @@ func _initialize() -> void:
 	m.groups = [Physics.Kind.RED,Physics.Kind.YELLOW]
 	check(not m.illegal_aim(sim,1,Vector2.RIGHT),"Legal red aim")
 	check(m.illegal_aim(sim,9,Vector2.RIGHT),"Wrong group aim")
-	check(m.illegal_aim(sim,8,Vector2.RIGHT),"Early black aim")
+	check(m.illegal_aim(sim,5,Vector2.RIGHT),"Early black aim")
 	check(not m.illegal_aim(sim,-1,Vector2.RIGHT),"Cushion aim is not automatically a foul")
 	m.begin_shot(sim)
 	sim.first_contact = 9
@@ -103,5 +103,5 @@ func _initialize() -> void:
 	for ball in sim.balls:
 		if ball.kind==Physics.Kind.RED:
 			ball.active = false
-	check(not m.illegal_aim(sim,8,Vector2.RIGHT) and m.illegal_aim(sim,9,Vector2.RIGHT),"Black is legal only after clearing group")
+	check(not m.illegal_aim(sim,5,Vector2.RIGHT) and m.illegal_aim(sim,9,Vector2.RIGHT),"Black is legal only after clearing group")
 	quit(1 if failures else 0)
