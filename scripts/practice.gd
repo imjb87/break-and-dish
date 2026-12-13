@@ -10,12 +10,16 @@ const RETURN_Y := 703.0
 const CABINET_BOUNDS := Rect2(82,54,1116,636)
 const MATCH_CANVAS := Vector2(1440,800)
 const MATCH_RETURN := Rect2(414,718,452,33)
-const MATCH_HUD_LEFT := Rect2(105,-28,447,70)
-const MATCH_HUD_RIGHT := Rect2(728,-28,447,70)
-const MATCH_HUD_CLOCK := Rect2(562,-28,156,70)
+const MATCH_SCOREBOARD := Rect2(120,-28,1040,70)
 const MATCH_RETURN_TEXTURE = preload("res://assets/match_return.svg")
-const MATCH_PLAYER_TEXTURE = preload("res://assets/match_player.svg")
-const MATCH_CLOCK_TEXTURE = preload("res://assets/match_clock.svg")
+const MATCH_SCOREBOARD_TEXTURE = preload("res://assets/match_scoreboard.svg")
+const MATCH_POWER_TEXTURE = preload("res://assets/match_power.svg")
+const MATCH_AIM_TEXTURE = preload("res://assets/match_aim.svg")
+const HUD_PRIMARY := Color("#f4f6f7")
+const HUD_SECONDARY := Color("#a4b0b9")
+const HUD_MUTED := Color("#75838d")
+const HUD_ACCENT := Color("#87d7da")
+const HUD_URGENT := Color("#ff7774")
 const POWER_SHIFT := -68.0
 const AIM_SHIFT := 68.0
 const SIDE_LEFT = preload("res://assets/power_track.svg")
@@ -932,8 +936,8 @@ func _center_label(p: Vector2,s: String,size: int,color: Color=TEXT) -> void:
 func _hud() -> void:
 	var left_shift := side_left_delta-controls_slide*(screen_size.x*0.12+75.0)
 	var right_shift := side_right_delta+controls_slide*(screen_size.x*0.12+75.0)
-	draw_texture_rect(SIDE_LEFT,Rect2(-34+left_shift,174,52,402),false)
-	draw_texture_rect(SIDE_RIGHT,Rect2(1260+right_shift,151,72,440),false)
+	draw_texture_rect(MATCH_POWER_TEXTURE if match_mode else SIDE_LEFT,Rect2(-34+left_shift,174,52,402),false)
+	draw_texture_rect(MATCH_AIM_TEXTURE if match_mode else SIDE_RIGHT,Rect2(1260+right_shift,151,72,440),false)
 	if match_mode:
 		_draw_match_hud()
 	elif editor_mode:
@@ -970,9 +974,9 @@ func _hud() -> void:
 	for i in range(48):
 		var y := 176.0+fposmod(i*8.125+wheel_offset,390.0)
 		var fade := clampf(minf(y-176.0,566.0-y)/48.0,0.0,1.0)
-		var half_width := 16.0 if i%5==0 else (11.0 if i%2==0 else 8.0)
+		var half_width := (17.0 if i%5==0 else 11.0) if match_mode else (16.0 if i%5==0 else (11.0 if i%2==0 else 8.0))
 		draw_line(Vector2(1229-half_width+AIM_SHIFT+right_shift,y),Vector2(1229+half_width+AIM_SHIFT+right_shift,y),Color(0.07,0.08,0.10,fade*0.7),1.2,true)
-		draw_line(Vector2(1229-half_width+AIM_SHIFT+right_shift,y+1.0),Vector2(1229+half_width+AIM_SHIFT+right_shift,y+1.0),Color(0.83,0.85,0.9,fade*0.34),0.7,true)
+		draw_line(Vector2(1229-half_width+AIM_SHIFT+right_shift,y+1.0),Vector2(1229+half_width+AIM_SHIFT+right_shift,y+1.0),Color(0.83,0.85,0.9,fade*(0.23 if match_mode else 0.34)),0.7,true)
 	var cue_y := POWER_TOP+POWER_TRAVEL*power
 	var track_height := POWER_BOTTOM-POWER_TOP
 	var track_rect := Rect2(49+POWER_SHIFT+left_shift,POWER_TOP,22,track_height)
@@ -1079,7 +1083,7 @@ func _group_tint(group: int) -> Color:
 	return Color("#b2c4ce")
 
 func _match_ball_position(player_index: int, slot: int) -> Vector2:
-	return Vector2(142.0+slot*31.0 if player_index==0 else 1138.0-slot*31.0,20.0)
+	return Vector2(474.0-slot*31.0 if player_index==0 else 806.0+slot*31.0,20.0)
 
 func _sync_match_balls() -> void:
 	for player_index in range(2):
@@ -1090,69 +1094,80 @@ func _sync_match_balls() -> void:
 		for ball in sim.balls:
 			if not ball.active or ball.kind!=group or slot>=7:
 				continue
-			_sphere(hud_sprites[player_index*7+slot],_match_ball_position(player_index,slot),11.5,ball.kind,ball.number,Basis.IDENTITY)
+			_sphere(hud_sprites[player_index*7+slot],_match_ball_position(player_index,slot),12.2,ball.kind,ball.number,Basis.IDENTITY)
 			slot += 1
 		if slot==0:
-			_sphere(hud_sprites[player_index*7],_match_ball_position(player_index,0),11.5,Physics.Kind.BLACK,8,Basis.IDENTITY)
+			_sphere(hud_sprites[player_index*7],_match_ball_position(player_index,0),12.2,Physics.Kind.BLACK,8,Basis.IDENTITY)
 
+# Typography and layout are deliberately shared by both mirrored players.
+# Names and ball rows align to the score; the remaining outer area is used
+# only for group and turn status. No individual boxed labels or bevels.
 func _draw_match_hud() -> void:
+	draw_texture_rect(MATCH_SCOREBOARD_TEXTURE,MATCH_SCOREBOARD,false)
 	for player_index in range(2):
 		var left := player_index==0
-		var rect := MATCH_HUD_LEFT if left else MATCH_HUD_RIGHT
 		var group: int = referee.groups[player_index]
-		var tint := _group_tint(group)
 		var active := player_index==referee.player and referee.phase!=Match.Phase.FRAME_OVER
-		if left:
-			draw_texture_rect(MATCH_PLAYER_TEXTURE,rect,false)
-		else:
-			draw_set_transform(Vector2(rect.position.x+rect.size.x,rect.position.y),0.0,Vector2(-1,1))
-			draw_texture_rect(MATCH_PLAYER_TEXTURE,Rect2(Vector2.ZERO,rect.size),false)
-			draw_set_transform(Vector2.ZERO)
-		var accent := tint if group!=Match.OPEN else Color("#8bdae0")
-		var name_x := 129.0 if left else 1151.0
-		var align_mode := HORIZONTAL_ALIGNMENT_LEFT if left else HORIZONTAL_ALIGNMENT_RIGHT
+		var accent := _group_tint(group) if group!=Match.OPEN else HUD_ACCENT
+		var name_x := 487.0 if left else 793.0
+		var align_mode := HORIZONTAL_ALIGNMENT_RIGHT if left else HORIZONTAL_ALIGNMENT_LEFT
+		var outer_x := 140.0 if left else 1140.0
+		var outer_align := HORIZONTAL_ALIGNMENT_LEFT if left else HORIZONTAL_ALIGNMENT_RIGHT
+		var wing_x := 126.0 if left else 782.0
 		if active:
-			# A single inset indicator, not a bright outline around the card.
-			var marker_x := rect.position.x+7.0 if left else rect.end.x-11.0
-			draw_rect(Rect2(marker_x,-11,4,36),accent.darkened(0.48))
-			draw_rect(Rect2(marker_x,-10,2,34),accent)
-			draw_rect(Rect2(marker_x,-11,4,1),accent.lightened(0.4))
-		_broadcast_text(Vector2(name_x,-2),"PLAYER %d" % (player_index+1),23,Color("#f1f3f4") if active else Color("#bcc4ca"),align_mode,true)
+			# Broad, quiet illumination and a single narrow accent, never a
+			# glowing frame. The ball colour is the only saturated accent.
+			draw_rect(Rect2(wing_x,35,372,2),accent.darkened(0.28))
+			draw_rect(Rect2(wing_x,35,372,1),accent)
+			var direction := 1.0 if left else -1.0
+			var arrow_x := outer_x if left else outer_x
+			draw_colored_polygon(PackedVector2Array([Vector2(arrow_x,-14),Vector2(arrow_x+direction*7,-9),Vector2(arrow_x,-4)]),accent)
+			_broadcast_text(Vector2(outer_x+direction*13,-5),"AT TABLE",12,accent,outer_align,true)
+		_broadcast_text(Vector2(name_x,-2),"PLAYER %d" % (player_index+1),24,HUD_PRIMARY if active else Color("#c7cfd5"),align_mode,true)
 		if group==Match.OPEN:
-			_broadcast_text(Vector2(name_x,25),"OPEN TABLE",14,Color("#a7b2ba"),align_mode)
+			_broadcast_text(Vector2(name_x,25),"OPEN TABLE",15,HUD_SECONDARY,align_mode)
 		else:
 			var remaining: int = referee.colour_left(sim,group)
+			var group_name := "REDS" if group==Physics.Kind.RED else "YELLOWS"
+			_broadcast_text(Vector2(outer_x,25),group_name,12,accent if active else HUD_SECONDARY,outer_align,true)
 			if remaining==0:
-				draw_circle(_match_ball_position(player_index,0),13.0,Color("#080b0e"),true,-1,true)
-				_broadcast_text(Vector2(name_x+(36.0 if left else -36.0),25),"ON THE BLACK",14,Color("#d5dce0"),align_mode)
+				draw_circle(_match_ball_position(player_index,0),13.0,Color("#080c10"),true,-1,true)
+				_broadcast_text(Vector2(name_x+(-33.0 if left else 33.0),25),"ON THE BLACK",14,HUD_SECONDARY,align_mode)
 			else:
 				for slot in range(7):
 					var at := _match_ball_position(player_index,slot)
-					draw_circle(at+Vector2(0,1),13.2,Color("#080b0e"),true,-1,true)
-					draw_circle(at,12.5,Color("#11171c"),true,-1,true)
-					draw_arc(at,12.2,0,PI,32,Color("#69747a"),1.0,true)
-					draw_arc(at,12.2,PI,TAU,32,Color("#252d33"),1.0,true)
-		var score_x := 506.0 if left else 774.0
-		_broadcast_text(Vector2(score_x,13),str(referee.scores[player_index]),36,Color("#f5f6f7"),HORIZONTAL_ALIGNMENT_CENTER,true)
-		_broadcast_text(Vector2(score_x,28),"FRAMES",10,Color("#a4afb7"),HORIZONTAL_ALIGNMENT_CENTER)
-		if active:
-			var active_x := 391.0 if left else 889.0
-			_broadcast_text(Vector2(active_x,-3),"AT TABLE",10,accent,HORIZONTAL_ALIGNMENT_CENTER,true)
+					# Subtle empty sockets; live balls use the actual sphere
+					# shader with the same markings as the playing surface.
+					draw_circle(at,13.3,Color("#10161b"),true,-1,true)
+					draw_arc(at,12.6,0,TAU,40,Color("#39454d"),0.9,true)
+					draw_arc(at,12.6,0,PI,20,Color("#53616a"),0.7,true)
+		var score_x := 542.0 if left else 738.0
+		_broadcast_text(Vector2(score_x,19),str(referee.scores[player_index]),39,HUD_PRIMARY,HORIZONTAL_ALIGNMENT_CENTER,true)
+		_broadcast_text(Vector2(score_x,32),"FRAMES",9,HUD_SECONDARY,HORIZONTAL_ALIGNMENT_CENTER)
 	var running := referee.phase==Match.Phase.AIM
 	var urgent := running and referee.clock<=5.0
-	var clock_tint := Color("#ff7974") if urgent else Color("#f0f4f6")
-	draw_texture_rect(MATCH_CLOCK_TEXTURE,MATCH_HUD_CLOCK,false)
-	var clock_centre := Vector2(640,7)
-	draw_arc(clock_centre,29.0,-PI*0.5,PI*1.5,96,Color("#333b40"),3.0,true)
+	var clock_tint := HUD_URGENT if urgent else HUD_PRIMARY
+	_broadcast_text(Vector2(640,-11),"SHOT CLOCK",11,HUD_SECONDARY,HORIZONTAL_ALIGNMENT_CENTER,true)
+	_broadcast_text(Vector2(640,21),"%02d" % ceili(referee.clock) if running else "—",34,clock_tint,HORIZONTAL_ALIGNMENT_CENTER,true)
+	var gauge := HUD_URGENT if urgent else HUD_ACCENT
+	draw_rect(Rect2(601,31,78,2),Color("#394650"))
 	if running:
 		var fraction := clampf(referee.clock/Match.SHOT_SECONDS,0.0,1.0)
-		var gauge := Color("#f15d55") if urgent else Color("#85ccd1")
-		draw_arc(clock_centre,29.0,-PI*0.5,-PI*0.5+TAU*fraction,96,gauge.darkened(0.25),3.5,true)
-		draw_arc(clock_centre,29.5,-PI*0.5,-PI*0.5+TAU*fraction,96,gauge,1.4,true)
-	_broadcast_text(Vector2(640,15),"%02d" % ceili(referee.clock) if running else "—",29,clock_tint,HORIZONTAL_ALIGNMENT_CENTER,true)
-	_broadcast_text(Vector2(640,27),"SECONDS",9,Color("#9eabb4"),HORIZONTAL_ALIGNMENT_CENTER)
+		draw_rect(Rect2(601,31,78*fraction,2),gauge)
+	# Referee strip is deliberately quiet and separate from the scoreboard.
 	if referee.phase==Match.Phase.FRAME_OVER:
-		_panel(NEXT_FRAME,Color("#20272d"),4,Color("#52616a"))
-		_broadcast_text(Vector2(640,709),"PLAYER %d WINS  •  TAP FOR NEXT FRAME" % (referee.winner+1),13,Color("#e9eef1"),HORIZONTAL_ALIGNMENT_CENTER,true)
+		_panel(NEXT_FRAME,Color("#202c35"),5,Color("#41515d"))
+		_broadcast_text(Vector2(640,709),"PLAYER %d WINS  •  TAP FOR NEXT FRAME" % (referee.winner+1),13,HUD_PRIMARY,HORIZONTAL_ALIGNMENT_CENTER,true)
 	else:
-		_broadcast_text(Vector2(640,707),referee.message.to_upper(),13,Color("#c0c9ce"),HORIZONTAL_ALIGNMENT_CENTER)
+		_broadcast_text(Vector2(640,707),referee.message.to_upper(),13,HUD_SECONDARY,HORIZONTAL_ALIGNMENT_CENTER,true)
+
+func _match_layout_clear() -> bool:
+	var bounds := CABINET_BOUNDS
+	var spin_bounds := Rect2(_spin_rect().get_center()-Vector2.ONE*35.0,Vector2.ONE*70.0)
+	var power_bounds := Rect2(-34+side_left_delta,174,52,402)
+	var aim_bounds := Rect2(1260+side_right_delta,151,72,440)
+	var screen := Rect2((Vector2(1280,720)-screen_size)*0.5,screen_size)
+	for rect in [MATCH_SCOREBOARD,MATCH_RETURN,NEXT_FRAME,spin_bounds,power_bounds,aim_bounds]:
+		if bounds.intersects(rect) or not screen.encloses(rect):
+			return false
+	return true

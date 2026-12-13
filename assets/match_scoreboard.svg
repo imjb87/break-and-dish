@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3120" height="210" viewBox="0 0 1040 70">
+<defs>
+<linearGradient id="shell" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#586570"/><stop offset=".09" stop-color="#38454f"/><stop offset=".55" stop-color="#202b34"/><stop offset="1" stop-color="#33414c"/></linearGradient>
+<linearGradient id="wing" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#303d48"/><stop offset=".48" stop-color="#25313b"/><stop offset="1" stop-color="#1a242d"/></linearGradient>
+<linearGradient id="score" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#1b252e"/><stop offset="1" stop-color="#11191f"/></linearGradient>
+<linearGradient id="clock" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#36444e"/><stop offset="1" stop-color="#242f38"/></linearGradient>
+<linearGradient id="edge" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#84929b" stop-opacity=".3"/><stop offset="1" stop-color="#84929b" stop-opacity=".02"/></linearGradient>
+</defs>
+<rect x="1" y="4" width="1038" height="65" rx="11" fill="#060b10" opacity=".8"/>
+<rect x="1" y="1" width="1038" height="66" rx="11" fill="url(#shell)" stroke="#10191f"/>
+<rect x="3" y="3" width="1034" height="62" rx="9" fill="url(#wing)"/>
+<path d="M14 4H1026" stroke="url(#edge)" stroke-width="1" stroke-linecap="round"/>
+<path d="M386 3H654V65H386Z" fill="url(#score)"/>
+<path d="M470 3H570V65H470Z" fill="url(#clock)"/>
+<path d="M386 10V58M470 9V59M570 9V59M654 10V58" stroke="#46535e" stroke-opacity=".55" stroke-width=".8"/>
+<path d="M14 65H1026" stroke="#0f171e" stroke-opacity=".8" stroke-linecap="round"/>
+</svg>
