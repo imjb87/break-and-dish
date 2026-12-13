@@ -1,0 +1,87 @@
+extends SceneTree
+const Physics = preload("res://scripts/pool_physics.gd")
+const Match = preload("res://scripts/international_match.gd")
+const AI = preload("res://scripts/computer_player.gd")
+var failed := 0
+
+func check(ok: bool,label: String) -> void:
+	if not ok:
+		failed += 1
+		push_error(label)
+
+func _initialize() -> void:
+	call_deferred("_test")
+
+func _test() -> void:
+	var sim := Physics.new()
+	var ref := Match.new()
+	ref.reset_frame(1)
+	var bot := AI.new()
+	bot.rng.seed = 40
+	for level in range(1,11):
+		bot.level = level
+		var err := bot.aim_error()
+		bot.start(sim,ref)
+		var choice := bot.choose()
+		check(not choice.is_empty() and float(choice["power"])>0 and float(choice["power"])<=1.0,"Break level %d" % level)
+		check(sim.balls[0].pos==Vector2(400,372) and not sim.moving(),"Planning cannot alter live table")
+		if level<10:
+			bot.level += 1
+			check(bot.aim_error()<err,"Aim skill increases")
+	# A simple straight pot, with ball in hand. Higher levels should
+	# actually use a valid geometric shot, not manipulate the live balls.
+	sim.empty_table()
+	sim.place_white(Vector2(640,410))
+	sim.place_object(9,Vector2(640,260))
+	sim.place_object(1,Vector2(900,500))
+	ref.reset_frame(1)
+	ref.breaking = false
+	ref.groups = [Physics.Kind.RED,Physics.Kind.YELLOW]
+	ref.placement = 1
+	bot.level = 10
+	bot.start(sim,ref)
+	check(not bot.candidates.is_empty() and bot.candidates[0]["kind"]=="pot","Expert selects a direct pot")
+	var start_at: Vector2 = sim.balls[0].pos
+	var deadline := Time.get_ticks_msec()+3500
+	while not bot.search_slice() and Time.get_ticks_msec()<deadline:
+		pass
+	check(bot.finished_trials>0 and sim.balls[0].pos==start_at and not sim.moving(),"Private physics search finishes without live mutation")
+	var shot := bot.choose()
+	check(sim.can_place_white(shot["origin"]),"Legal ball in hand")
+	# Exercise the actual gameplay scene, including the human input gate,
+	# alternating breaks, first-to score, final reset and a real AI stroke.
+	set_meta("match_setup",{"computer":true,"difficulty":7,"best_of":5})
+	change_scene_to_file("res://scenes/practice.tscn")
+	await process_frame
+	await process_frame
+	var game = current_scene
+	game.set_process(false)
+	check(game.computer_mode and game.computer_level==7 and game.best_of==5 and game.referee.player==0,"Scene configuration")
+	for n in [3,5,7,9,11]:
+		game.best_of = n
+		game.referee.scores = [int((n-1)/2),0]
+		check(not game._match_finished(),"Match not finished early")
+		game.referee.scores[0] += 1
+		check(game._match_finished(),"Best-of threshold")
+	game.best_of = 5
+	game.referee.scores = [1,0]
+	game.referee.finish(true,"test")
+	game.modal_progress = 1.0
+	game.replay_transition = true
+	game._update_overlay_motion(1.0)
+	check(game.referee.breaker==1 and game.referee.scores==[2,0] and game.referee.player==1,"Next frame alternates break and preserves score")
+	game._begin(0,Vector2(700,360))
+	check(game.pointer==-2,"Human cannot aim computer turn")
+	game._process(0.6)
+	game._process(0.6)
+	game._process(0.1)
+	game._process(0.1)
+	check(game.referee.phase==Match.Phase.SHOT and game.sim.moving(),"Computer executes real stroke")
+	game.referee.scores = [3,0]
+	game.referee.phase = Match.Phase.FRAME_OVER
+	game.modal_progress = 1.0
+	game.replay_transition = true
+	game._update_overlay_motion(1.0)
+	check(game.referee.scores==[0,0] and game.referee.breaker==0 and game.referee.player==0,"Replay after match starts new match")
+	print("Computer checks: ",failed," failures")
+	quit(1 if failed else 0)

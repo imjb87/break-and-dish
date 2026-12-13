@@ -163,6 +163,16 @@ const PICKUP_TEXTURE = preload("res://assets/white_pickup.svg")
 var editor_mode := false
 var match_mode := true
 const Match = preload("res://scripts/international_match.gd")
+const Computer = preload("res://scripts/computer_player.gd")
+const COMPUTER_AVATAR = preload("res://assets/computer_avatar.svg")
+var computer_mode := false
+var computer_level := 5
+var best_of := 0
+var ai := Computer.new()
+var ai_stage := ""
+var ai_elapsed := 0.0
+var ai_plan: Dictionary = {}
+var ai_initial_angle := 0.0
 var referee := Match.new()
 var pending_respots: Array[int] = []
 var last_clock_second := -1
@@ -180,6 +190,15 @@ const TABLE_MATERIAL = preload("res://assets/table_material.gdshader")
 const WHITE_SETUP_RECT := Rect2(960,19.5,72,29.5)
 
 func _ready() -> void:
+	# One-shot scene setup. Direct practice/test scenes default to local play.
+	if get_tree().has_meta("match_setup"):
+		var setup: Dictionary = get_tree().get_meta("match_setup")
+		get_tree().remove_meta("match_setup")
+		computer_mode = bool(setup.get("computer",false))
+		computer_level = clampi(int(setup.get("difficulty",5)),1,10)
+		var length := int(setup.get("best_of",3))
+		best_of = length if computer_mode and length in [3,5,7,9,11] else (3 if computer_mode else 0)
+	ai.level = computer_level
 	font = ThemeDB.fallback_font
 	# Use the same embedded face on Android and CI; narrow and weight it
 	# for broadcast-style lettering rather than platform-dependent fonts.
@@ -291,7 +310,7 @@ func _process(delta: float) -> void:
 			return
 	if match_mode:
 		_tick_match(delta)
-	var target_slide := 1.0 if sim.moving() or not sim.balls[0].active or _white_pickup_visible() else 0.0
+	var target_slide := 1.0 if sim.moving() or not sim.balls[0].active or _white_pickup_visible() or _computer_turn() else 0.0
 	var next_slide := move_toward(controls_slide,target_slide,delta*5.5)
 	if next_slide != controls_slide:
 		controls_slide = next_slide
@@ -367,6 +386,7 @@ func _process(delta: float) -> void:
 		_apply_match_placement()
 		referee.ready(referee.message)
 	if match_mode:
+		_update_computer(delta)
 		_update_match_indicators(delta)
 		_update_match_feedback(delta)
 	if dirty or show_diagnostics:
@@ -481,7 +501,7 @@ func _input(event: InputEvent) -> void:
 		if event.keycode==KEY_ESCAPE and match_mode:
 			_match_back()
 			return
-		if game_menu!=GameMenu.CLOSED or leaving_match:
+		if game_menu!=GameMenu.CLOSED or leaving_match or _computer_turn():
 			return
 		if event.keycode == KEY_R and not match_mode:
 			_reset()
@@ -530,6 +550,8 @@ func _begin(id: int,p: Vector2) -> void:
 			gesture = "replay"
 			replay_pressed = true
 			dirty = true
+		return
+	if _computer_turn():
 		return
 	if match_mode and _match_tap(p):
 		return
@@ -726,6 +748,10 @@ func _set_spin(p: Vector2) -> void:
 		spin = (offset/SPIN_RADIUS).limit_length(0.87)
 
 func _reset() -> void:
+	ai.reset()
+	ai_stage = ""
+	ai_elapsed = 0.0
+	ai_plan = {}
 	game_menu = GameMenu.CLOSED
 	dropdown_progress = 0.0
 	confirm_progress = 0.0
@@ -809,7 +835,7 @@ func _draw() -> void:
 
 # Break placement remains active until a shot is actually struck.
 func _placement_available() -> bool:
-	return (not match_mode or referee.phase==Match.Phase.AIM) and (break_placement or ball_in_hand) and sim.balls[0].active and not sim.moving() and stroke_left<=0.0 and not placing and not spin_open and spin_tween<0.01 and selected_number<0
+	return not _computer_turn() and (not match_mode or referee.phase==Match.Phase.AIM) and (break_placement or ball_in_hand) and sim.balls[0].active and not sim.moving() and stroke_left<=0.0 and not placing and not spin_open and spin_tween<0.01 and selected_number<0
 
 func _hand_visible() -> bool:
 	return _placement_available() and pointer==-2 and not hand_hint_consumed
@@ -1134,6 +1160,8 @@ func _aim() -> void:
 	cue_layer.draw_set_transform(Vector2.ZERO)
 
 func _draw_guide() -> void:
+	if _computer_turn() and ai_stage!="aim":
+		return
 	if match_mode and referee.phase!=Match.Phase.AIM:
 		return
 	if sim.moving() or not sim.balls[0].active or placing or gesture=="white_drag" or stroke_left>0.0 or spin_open or selected_number>=0:
@@ -1278,13 +1306,79 @@ func _update_overlay_motion(delta: float) -> void:
 		modal_progress = UI.advance(modal_progress,false,delta)
 		dirty = true
 		if modal_progress<=0.0:
-			referee.reset_frame(1-referee.breaker)
+			if _match_finished():
+				referee.scores = [0,0]
+				referee.reset_frame(0)
+			else:
+				referee.reset_frame(1-referee.breaker)
 			_reset()
 	if leaving_match and confirm_progress<=0.0 and dropdown_progress<=0.0:
 		var error := get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 		if error!=OK:
 			leaving_match = false
 			push_error("Could not return to main menu: %s" % error)
+
+func _computer_turn() -> bool:
+	return match_mode and computer_mode and referee.player==1 and referee.phase!=Match.Phase.FRAME_OVER
+
+func _match_finished() -> bool:
+	return best_of>0 and maxi(referee.scores[0],referee.scores[1])>=int((best_of+1)/2)
+
+func _update_computer(delta: float) -> void:
+	if not _computer_turn() or referee.phase!=Match.Phase.AIM or sim.moving() or stroke_left>0.0 or not sim.balls[0].active or not pending_respots.is_empty():
+		if not ai_stage.is_empty():
+			ai.reset()
+			ai_stage = ""
+			ai_plan = {}
+		return
+	if ai_stage.is_empty():
+		ai.level = computer_level
+		ai.start(sim,referee)
+		ai_stage = "think"
+		ai_elapsed = 0.0
+		power = 0.0
+		spin = Vector2.ZERO
+		spin_open = false
+		# Human gestures cannot carry across an AI visit.
+		pointer = -2
+		gesture = ""
+		dirty = true
+	ai_elapsed += delta
+	if ai_stage=="think":
+		var complete := ai.search_slice()
+		# Never monopolise the clock or the rendering thread. Use the best
+		# completed preview, or the geometric fallback if time is limited.
+		if ai_elapsed<0.55 or (not complete and ai_elapsed<3.2 and referee.clock>4.0):
+			return
+		ai_plan = ai.choose()
+		if ai_plan.is_empty():
+			ai_stage = ""
+			return
+		if referee.placement>0:
+			var at: Vector2 = ai_plan["origin"]
+			if referee.placement!=2 or at.x<=Physics.BAULK:
+				sim.place_white(at)
+			trace_angle = INF
+		ai_stage = "aim"
+		ai_elapsed = 0.0
+		ai_initial_angle = angle
+		dirty = true
+		return
+	if ai_stage=="aim":
+		var dir: Vector2 = ai_plan["direction"]
+		var t := clampf(ai_elapsed/0.62,0.0,1.0)
+		angle = lerp_angle(ai_initial_angle,dir.angle(),UI.ease(t))
+		power = float(ai_plan["power"])*smoothstep(0.3,1.0,t)
+		spin = ai_plan["spin"]
+		dirty = true
+		if t>=1.0:
+			stroke_direction = dir
+			stroke_power = ai_plan["power"]
+			stroke_spin = ai_plan["spin"]
+			stroke_left = STROKE_TIME
+			ai.reset()
+			ai_stage = ""
+			ai_plan = {}
 
 func _tick_match(delta: float) -> void:
 	if referee.phase!=Match.Phase.AIM:
@@ -1434,7 +1528,15 @@ func _sync_match_balls() -> void:
 # Quiet flat surfaces, generous negative space and typography-led hierarchy.
 # No metallic edging, recessed sockets, gradients or redundant labels.
 func _player_name(index: int) -> String:
+	if computer_mode:
+		return "You" if index==0 else "Computer"
 	return "Player One" if index==0 else "Player Two"
+
+func _match_message(text: String) -> String:
+	if computer_mode:
+		# Keep the existing referee event text but use grammatical names.
+		return text.replace("Player 1","You").replace("Player 2","Computer").replace("You to play","Your turn").replace("You to break","Your break").replace("You on ","You're on ")
+	return text.replace("Player 1","Player One").replace("Player 2","Player Two")
 
 func _draw_match_hud() -> void:
 	for player_index in range(2):
@@ -1447,7 +1549,7 @@ func _draw_match_hud() -> void:
 		var name_strip := _match_name_rect(player_index)
 		var name_x := name_strip.end.x-9.0 if left else name_strip.position.x+9.0
 		_panel(name_strip,Color("#101820"),5,Color("#101820"))
-		_broadcast_text(Vector2(name_x,name_strip.position.y+18.0),_player_name(player_index),18,HUD_PRIMARY if active else Color("#9daab5"),alignment,true,true)
+		_broadcast_text(Vector2(name_x,name_strip.position.y+18.0),_player_name(player_index)+("  ·  Lv %d" % computer_level if computer_mode and not left else ""),18,HUD_PRIMARY if active else Color("#9daab5"),alignment,true,true)
 		for slot in range(7):
 			var at := _match_ball_position(player_index,slot)
 			draw_circle(at+Vector2(0,1),16.4,Color("#0a1118"),true,-1,true)
@@ -1456,7 +1558,7 @@ func _draw_match_hud() -> void:
 			draw_arc(at,15.4,0,PI,40,Color("#46525c"),1.0,true)
 		_panel(Rect2(avatar.position+Vector2(0,2),avatar.size),Color("#090f16"),10,Color("#090f16"))
 		_panel(avatar,Color("#13212c"),10,Color("#3f505d"))
-		draw_texture_rect(AVATAR_ONE if left else AVATAR_TWO,avatar.grow(-4),false,Color.WHITE if active else Color("#91a0ac"))
+		draw_texture_rect(AVATAR_ONE if left else (COMPUTER_AVATAR if computer_mode else AVATAR_TWO),avatar.grow(-4),false,Color.WHITE if active else Color("#91a0ac"))
 		if active:
 			# A continuous bright mint ring, with a restrained feathered halo.
 			# Keep the glow within the existing header gutters.
@@ -1514,7 +1616,7 @@ func _update_match_feedback(delta: float) -> void:
 	elif notice_message!=referee.message:
 		notice_message = referee.message
 		if not notice_is_foul or notice_left<=0.0:
-			notice_text = referee.message.replace("Player 1","Player One").replace("Player 2","Player Two")
+			notice_text = _match_message(referee.message)
 			notice_is_foul = false
 			notice_left = 2.8 if not notice_text.is_empty() else 0.0
 			dirty = true
@@ -1533,7 +1635,7 @@ func _update_notice_animation(delta: float) -> void:
 			desired = notice_text
 			kind = "foul"
 		elif ball_in_hand and not break_placement and referee.phase==Match.Phase.AIM:
-			desired = _player_name(referee.player)+" has ball in hand"
+			desired = "You have ball in hand" if computer_mode and referee.player==0 else _player_name(referee.player)+" has ball in hand"
 			kind = "hand"
 		elif notice_left>0.0 and referee.phase!=Match.Phase.SHOT:
 			desired = notice_text
@@ -1652,13 +1754,17 @@ func _draw_frame_modal() -> void:
 	modal_layer.draw_rect(Rect2((Vector2(1280,720)-screen_size)*0.5,screen_size),Color(0.01,0.025,0.04,0.64*t))
 	modal_layer.draw_set_transform(Vector2(0,22*(1.0-t)))
 	UI.floating(modal_layer,FRAME_MODAL,t)
-	_modal_text(Vector2(640,263),"Frame Over",38,HUD_PRIMARY,t)
-	_modal_text(Vector2(640,300),_player_name(referee.winner)+" wins this frame!",23,HUD_SECONDARY,t)
+	var match_over := _match_finished()
+	_modal_text(Vector2(640,263),"Match Over" if match_over else "Frame Over",38,HUD_PRIMARY,t)
+	var winner_text := ("You win" if computer_mode and referee.winner==0 else _player_name(referee.winner)+" wins")
+	_modal_text(Vector2(640,300),winner_text+(" the match!" if match_over else " this frame!"),23,HUD_SECONDARY,t)
+	if computer_mode and not referee.message.begins_with("Illegal eight-ball"):
+		_modal_text(Vector2(640,330),"Best of %d  •  First to %d" % [best_of,int((best_of+1)/2)],17,HUD_SECONDARY,t,false)
 	if referee.message.begins_with("Illegal eight-ball"):
 		_modal_text(Vector2(640,330),"Illegal black ball",16,HUD_URGENT,t,false)
 	_modal_text(Vector2(640,382),"%d  –  %d" % [referee.scores[0],referee.scores[1]],54,HUD_PRIMARY,t)
 	UI.button(modal_layer,NEXT_FRAME,"primary",replay_pressed,t)
-	_modal_text(Vector2(640,461),"Play Again",25,Color("#071e19"),t)
+	_modal_text(Vector2(640,461),"Next Frame" if computer_mode and not match_over else "Play Again",25,Color("#071e19"),t)
 	modal_layer.draw_set_transform(Vector2.ZERO)
 
 func _match_layout_clear() -> bool:

@@ -38,6 +38,22 @@ func _test() -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
 	var wide_ok: bool = root.get_texture().get_image().save_png("user://menu_wide.png")==OK and menu.viewport_bounds.encloses(menu._mode_rect())
+	# Verify the second offline mode and its animated configuration dialog.
+	menu._press(0,menu._computer_rect().get_center())
+	menu._release(0,menu._computer_rect().get_center())
+	menu._process(0.4)
+	menu._press(0,menu._level_rect(10).get_center())
+	menu._release(0,menu._level_rect(10).get_center())
+	menu._press(0,menu._length_rect(4).get_center())
+	menu._release(0,menu._length_rect(4).get_center())
+	var setup_ok: bool = menu.configuring and menu.difficulty==10 and menu.best_of==11 and menu.viewport_bounds.encloses(menu.SETUP)
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var setup_capture: bool = root.get_texture().get_image().save_png("user://menu_computer_setup.png")==OK
+	menu._press(0,menu.SETUP_CANCEL.get_center())
+	menu._release(0,menu.SETUP_CANCEL.get_center())
+	menu._process(0.4)
+	setup_ok = setup_ok and not menu.configuring and menu.opened
 	menu._press(0,menu._mode_rect().get_center())
 	menu._release(0,menu._mode_rect().get_center())
 	await process_frame
@@ -113,6 +129,6 @@ func _test() -> void:
 	await process_frame
 	await process_frame
 	var leave_ok: bool = current_scene!=null and current_scene.scene_file_path=="res://scenes/main_menu.tscn" and not current_scene.opened
-	var checks := [home_ok,initial_ok,perspective_ok,spacing_ok,cancel_ok,moving_ok,drawer_ok,dismiss_ok,close_motion_ok,wide_ok,game_ok,drop_ok,drop_motion_ok,exit_motion_ok,confirm_motion_ok,pause_ok,dropdown_capture,native_ok,outside_ok,confirm_ok,confirm_capture,cancelled_touch_ok,resume_ok,back_ok,leave_ok]
+	var checks := [home_ok,initial_ok,perspective_ok,spacing_ok,cancel_ok,moving_ok,drawer_ok,dismiss_ok,close_motion_ok,wide_ok,setup_ok,setup_capture,game_ok,drop_ok,drop_motion_ok,exit_motion_ok,confirm_motion_ok,pause_ok,dropdown_capture,native_ok,outside_ok,confirm_ok,confirm_capture,cancelled_touch_ok,resume_ok,back_ok,leave_ok]
 	print("Menu checks: ",checks)
 	quit(1 if checks.has(false) else 0)

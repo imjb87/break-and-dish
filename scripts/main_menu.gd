@@ -10,7 +10,13 @@ const OFFLINE_ART = preload("res://assets/menu_offline.svg")
 const LOCAL_ART = preload("res://assets/menu_local.svg")
 # Eight-unit layout grid; one strong action, one quiet secondary surface.
 const CARD := Rect2(420,278,600,124)
-const MODE := Rect2(440,520,560,104)
+const MODE := Rect2(344,520,360,104)
+const COMPUTER_MODE := Rect2(736,520,360,104)
+const SETUP := Rect2(320,128,800,464)
+const SETUP_CANCEL := Rect2(352,506,224,54)
+const SETUP_PLAY := Rect2(832,506,256,54)
+const MATCH_LENGTHS := [3,5,7,9,11]
+const COMPUTER_ART = preload("res://assets/computer_avatar.svg")
 const SHEET_TOP := 448.0
 const SHEET_WIDTH := 800.0
 const CARD_RADIUS := 16
@@ -21,6 +27,10 @@ var progress := 0.0
 var pointer := -2
 var pressed := ""
 var launching := false
+var configuring := false
+var setup_progress := 0.0
+var difficulty := 5
+var best_of := 3
 var viewport_bounds := Rect2(Vector2.ZERO,DESIGN)
 var regular: Font
 var bold: FontVariation
@@ -56,6 +66,11 @@ func _process(delta: float) -> void:
 		progress = next
 		queue_redraw()
 
+	var next_setup := UI.advance(setup_progress,configuring,delta)
+	if not is_equal_approx(next_setup,setup_progress):
+		setup_progress = next_setup
+		queue_redraw()
+
 func _ease() -> float:
 	return UI.ease(progress)
 
@@ -65,15 +80,40 @@ func _sheet_offset() -> float:
 func _mode_rect() -> Rect2:
 	return Rect2(MODE.position+Vector2(0,_sheet_offset()),MODE.size)
 
+func _computer_rect() -> Rect2:
+	return Rect2(COMPUTER_MODE.position+Vector2(0,_sheet_offset()),COMPUTER_MODE.size)
+
+func _level_rect(n: int) -> Rect2:
+	return Rect2(352+(n-1)*75,272,66,58)
+
+func _length_rect(i: int) -> Rect2:
+	return Rect2(352+i*150,410,136,60)
+
 func _sheet_rect() -> Rect2:
 	var offset := _sheet_offset()
 	return Rect2(720.0-SHEET_WIDTH*0.5,SHEET_TOP+offset,SHEET_WIDTH,viewport_bounds.end.y-SHEET_TOP+32.0)
 
 func _hit(p: Vector2) -> String:
+	if configuring or setup_progress>0.0:
+		if not configuring or setup_progress<0.95:
+			return ""
+		if SETUP_CANCEL.has_point(p):
+			return "setup_cancel"
+		if SETUP_PLAY.has_point(p):
+			return "setup_play"
+		for n in range(1,11):
+			if _level_rect(n).has_point(p):
+				return "level:%d" % n
+		for i in range(MATCH_LENGTHS.size()):
+			if _length_rect(i).has_point(p):
+				return "length:%d" % MATCH_LENGTHS[i]
+		return ""
 	if CARD.has_point(p):
 		return "offline"
 	if opened and progress>=0.95 and _mode_rect().has_point(p):
 		return "local"
+	if opened and progress>=0.95 and _computer_rect().has_point(p):
+		return "computer"
 	if opened and not _sheet_rect().has_point(p):
 		return "dismiss"
 	return ""
@@ -98,18 +138,37 @@ func _release(id: int,p: Vector2,cancelled: bool=false) -> void:
 			opened = false
 		"local":
 			_start_match()
+		"computer":
+			configuring = true
+		"setup_cancel":
+			configuring = false
+		"setup_play":
+			_start_match(true)
+		_:
+			if action.begins_with("level:"):
+				difficulty = clampi(int(action.get_slice(":",1)),1,10)
+			elif action.begins_with("length:"):
+				best_of = int(action.get_slice(":",1))
 	queue_redraw()
 
-func _start_match() -> void:
+func _start_match(computer: bool=false) -> void:
 	if launching:
 		return
 	launching = true
+	get_tree().set_meta("match_setup",{"computer":computer,"difficulty":difficulty,"best_of":best_of if computer else 0})
 	var error := get_tree().change_scene_to_file("res://scenes/practice.tscn")
 	if error!=OK:
 		launching = false
-		push_error("Could not launch Pass & Play: %s" % error)
+		get_tree().remove_meta("match_setup")
+		push_error("Could not launch match: %s" % error)
 
 func _back() -> void:
+	if configuring or setup_progress>0.0:
+		configuring = false
+		pointer = -2
+		pressed = ""
+		queue_redraw()
+		return
 	if opened or progress>0.0:
 		opened = false
 		pointer = -2
@@ -137,7 +196,12 @@ func _input(event: InputEvent) -> void:
 		if event.keycode==KEY_ESCAPE:
 			_back()
 		elif event.keycode==KEY_ENTER or event.keycode==KEY_SPACE:
-			if opened and progress>=0.95:
+			if configuring:
+				if setup_progress>=0.95:
+					_start_match(true)
+			elif setup_progress>0.0:
+				return
+			elif opened and progress>=0.95:
 				_start_match()
 			else:
 				opened = true
@@ -206,10 +270,40 @@ func _draw() -> void:
 	UI.floating(self,sheet,1.0,UI.RADIUS)
 	# A quiet handle makes the sheet a distinct, dismissible layer.
 	UI.panel(self,Rect2(690,sheet.position.y+14,60,5),Color("#5a6b73"),Color.TRANSPARENT,3,1.0,0)
-	var r := _mode_rect()
-	_card(r,false,pressed=="local")
-	UI.panel(self,Rect2(r.position+Vector2(20,20),Vector2(64,64)),UI.RAISED,Color.TRANSPARENT,UI.BUTTON_RADIUS,1.0,0)
-	draw_texture_rect(LOCAL_ART,Rect2(r.position+Vector2(32,32),Vector2(40,40)),false)
-	_text("Pass & Play",r.position+Vector2(108,45),32,bold,INK)
-	_text("2 players on one device",r.position+Vector2(108,73),20,regular,UI.MUTED)
-	_action_glyph(Vector2(r.end.x-42,r.get_center().y),0.0,false)
+	_draw_mode(_mode_rect(),"Pass & Play","2 players",LOCAL_ART,pressed=="local")
+	_draw_mode(_computer_rect(),"vs Computer","10 difficulty levels",COMPUTER_ART,pressed=="computer")
+	if setup_progress>0.0:
+		_draw_setup()
+
+func _draw_mode(r: Rect2,label: String,description: String,art: Texture2D,pushed: bool) -> void:
+	_card(r,false,pushed)
+	UI.panel(self,Rect2(r.position+Vector2(16,20),Vector2(64,64)),UI.RAISED,Color.TRANSPARENT,UI.BUTTON_RADIUS,1.0,0)
+	draw_texture_rect(art,Rect2(r.position+Vector2(26,30),Vector2(44,44)),false)
+	_text(label,r.position+Vector2(94,44),28,bold,INK)
+	_text(description,r.position+Vector2(94,72),18,regular,UI.MUTED)
+	_chevron(Vector2(r.end.x-25,r.get_center().y),0.0)
+
+func _setup_choice(rect: Rect2,label: String,selected: bool,alpha: float) -> void:
+	UI.panel(self,rect,UI.PRIMARY if selected else UI.RAISED,UI.PRIMARY if selected else UI.EDGE,UI.BUTTON_RADIUS,alpha)
+	_text(label,rect.get_center()+Vector2(0,9),25,bold,Color(Color("#102821") if selected else UI.INK,alpha),true)
+
+func _draw_setup() -> void:
+	var t := UI.ease(setup_progress)
+	draw_rect(viewport_bounds,Color(UI.SCRIM,0.72*t))
+	draw_set_transform(Vector2(0,22*(1.0-t)))
+	UI.floating(self,SETUP,t)
+	_text("Player vs Computer",Vector2(352,190),36,bold,Color(UI.INK,t))
+	_text("Difficulty",Vector2(352,245),25,bold,Color(UI.INK,t))
+	var label := "Beginner" if difficulty<=2 else ("Casual" if difficulty<=4 else ("Intermediate" if difficulty<=6 else ("Advanced" if difficulty<=8 else "Expert")))
+	_text(label,Vector2(980,245),20,regular,Color(UI.MUTED,t),true)
+	for n in range(1,11):
+		_setup_choice(_level_rect(n),str(n),n==difficulty,t)
+	_text("Match length",Vector2(352,384),25,bold,Color(UI.INK,t))
+	for k in range(MATCH_LENGTHS.size()):
+		_setup_choice(_length_rect(k),str(MATCH_LENGTHS[k]),MATCH_LENGTHS[k]==best_of,t)
+	_text("Best of %d  •  First to %d frames" % [best_of,(best_of+1)/2],Vector2(720,496),19,regular,Color(UI.MUTED,t),true)
+	UI.button(self,SETUP_CANCEL,"secondary",pressed=="setup_cancel",t)
+	UI.button(self,SETUP_PLAY,"primary",pressed=="setup_play",t)
+	_text("Back",SETUP_CANCEL.get_center()+Vector2(0,9),24,bold,Color(UI.INK,t),true)
+	_text("Play",SETUP_PLAY.get_center()+Vector2(0,9),24,bold,Color(Color("#102821"),t),true)
+	draw_set_transform(Vector2.ZERO)
