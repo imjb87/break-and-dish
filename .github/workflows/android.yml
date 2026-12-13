@@ -99,6 +99,8 @@ jobs:
             ~/.local/share/godot/app_userdata/Break & Dish/pickup.png
             ~/.local/share/godot/app_userdata/Break & Dish/hud.png
             ~/.local/share/godot/app_userdata/Break & Dish/match_hud*.png
+            ~/.local/share/godot/app_userdata/Break & Dish/match_spin.png
+            ~/.local/share/godot/app_userdata/Break & Dish/match_return.png
             ~/.local/share/godot/app_userdata/Break & Dish/tray.png
             ~/.local/share/godot/app_userdata/Break & Dish/power.png
             ~/.local/share/godot/app_userdata/Break & Dish/matched.png

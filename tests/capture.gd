@@ -108,6 +108,7 @@ func _capture() -> void:
 	var hud_result := root.get_texture().get_image().save_png("user://hud.png")
 	# Capture live match HUD at two viewport widths and a frame-end state.
 	scene.match_mode = true
+	scene._layout()
 	scene.referee.reset_frame(0)
 	scene.referee.groups[0] = Physics.Kind.RED
 	scene.referee.groups[1] = Physics.Kind.YELLOW
@@ -126,6 +127,24 @@ func _capture() -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
 	var match_compact_result := root.get_texture().get_image().save_png("user://match_hud.png")
+	# Capture the real spin picker and populated tray with no table overlay.
+	scene.spin_open = true
+	scene.spin_tween = 1.0
+	scene.dirty = true
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var match_spin_result := root.get_texture().get_image().save_png("user://match_spin.png")
+	scene.spin_open = false
+	scene.spin_tween = 0.0
+	for i in range(1,7):
+		var ball = scene.sim.balls[i]
+		ball.active = false
+		scene.sim.return_numbers.append(ball.number)
+		scene.return_progress.append(1.0)
+	scene.dirty = true
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var match_return_result := root.get_texture().get_image().save_png("user://match_return.png")
 	scene.referee.finish(true,"Eight-ball potted • frame won")
 	scene.dirty = true
 	await process_frame
@@ -133,6 +152,7 @@ func _capture() -> void:
 	await RenderingServer.frame_post_draw
 	var match_end_result := root.get_texture().get_image().save_png("user://match_hud_end.png")
 	scene.match_mode = false
+	scene._layout()
 	scene._reset()
 	root.size = Vector2i(1607,720)
 	await process_frame
@@ -143,7 +163,7 @@ func _capture() -> void:
 	var depth_ok := await _spatial_pocket_check(scene)
 	var cue_ok := await _spatial_cue_check(scene)
 	var numbers_ok := await _spatial_numbers_check(scene)
-	quit(0 if result==OK and spin_result==OK and action_result==OK and wide_result==OK and tray_result==OK and power_result==OK and matched_result==OK and hud_result==OK and match_hud_result==OK and match_compact_result==OK and match_end_result==OK and pickup_result==OK and legacy_result==OK and spatial_ok and mask_ok and depth_ok and cue_ok and numbers_ok else 1)
+	quit(0 if result==OK and spin_result==OK and action_result==OK and wide_result==OK and tray_result==OK and power_result==OK and matched_result==OK and hud_result==OK and match_hud_result==OK and match_compact_result==OK and match_end_result==OK and match_spin_result==OK and match_return_result==OK and pickup_result==OK and legacy_result==OK and spatial_ok and mask_ok and depth_ok and cue_ok and numbers_ok else 1)
 
 func _pocket_mask_check(scene: Node2D) -> bool:
 	var viewport := SubViewport.new()
