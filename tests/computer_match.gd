@@ -53,12 +53,73 @@ func _test() -> void:
 	check(not bot.candidates.is_empty() and bot.candidates[0]["kind"]=="pot","Expert selects a direct pot")
 	print("Starting physics previews")
 	var start_at: Vector2 = sim.balls[0].pos
-	var deadline := Time.get_ticks_msec()+3500
+	var deadline := Time.get_ticks_msec()+6500
 	while not bot.search_slice() and Time.get_ticks_msec()<deadline:
 		pass
 	check(bot.finished_trials>0 and sim.balls[0].pos==start_at and not sim.moving(),"Private physics search finishes without live mutation")
 	var shot := bot.choose()
 	check(sim.can_place_white(shot["origin"]),"Legal ball in hand")
+	check(bot.verified_pots>0,"Expert found a physically verified pot")
+	# The selected shot must actually pot a ball and keep the visit.
+	check(sim.place_white(shot["origin"]) and sim.strike(shot["direction"],shot["power"],shot["spin"]),"Execute expert shot")
+	ref.begin_shot(sim)
+	for step in range(AI.MAX_PREVIEW_STEPS):
+		if not sim.moving():
+			break
+		sim._step()
+	ref.resolve(sim)
+	check(not sim.moving() and ref.player==1 and ref.phase==Match.Phase.AIM and sim.potted.has(Physics.Kind.YELLOW),"Expert converts a straightforward pot")
+	# A deterministic two-ball finish: actual yellow then actual black.
+	sim.empty_table()
+	sim.place_white(Vector2(640,410))
+	sim.place_object(9,Vector2(640,260))
+	sim.place_object(8,Vector2(640,500))
+	ref.reset_frame(1)
+	ref.breaking = false
+	ref.groups = [Physics.Kind.RED,Physics.Kind.YELLOW]
+	ref.placement = 1
+	bot.level = 10
+	bot.start(sim,ref)
+	bot.start_async()
+	deadline = Time.get_ticks_msec()+9500
+	while not bot.poll_search() and Time.get_ticks_msec()<deadline:
+		OS.delay_msec(5)
+	shot = bot.choose()
+	check(bot.verified_pots>0,"Worker verifies legal opening pot")
+	print("Pattern search: ",bot.finished_trials," trials, ",bot.next_shots_tested," second shots")
+	check(sim.place_white(shot["origin"]) and sim.strike(shot["direction"],shot["power"],shot["spin"]),"Execute pattern opener")
+	ref.begin_shot(sim)
+	for step in range(AI.MAX_PREVIEW_STEPS):
+		if not sim.moving():
+			break
+		sim._step()
+	ref.resolve(sim)
+	check(ref.player==1 and ref.phase==Match.Phase.AIM and ref.ball_on(sim)==Physics.Kind.BLACK,"Pattern opener leaves black on")
+	if ref.phase==Match.Phase.AIM and ref.player==1:
+		bot.start(sim,ref)
+		bot.start_async()
+		deadline = Time.get_ticks_msec()+9500
+		while not bot.poll_search() and Time.get_ticks_msec()<deadline:
+			OS.delay_msec(5)
+		shot = bot.choose()
+		check(sim.strike(shot["direction"],shot["power"],shot["spin"]),"Execute pattern black")
+		ref.begin_shot(sim)
+		for step in range(AI.MAX_PREVIEW_STEPS):
+			if not sim.moving():
+				break
+			sim._step()
+		ref.resolve(sim)
+		check(ref.phase==Match.Phase.FRAME_OVER and ref.winner==1,"Expert clears yellow and black in one visit")
+	# At level ten the break position must still vary.
+	var origins := {}
+	for k in range(8):
+		sim.rack()
+		ref.reset_frame(1)
+		bot.start(sim,ref)
+		shot = bot.choose()
+		origins[str(shot["origin"])] = true
+	check(origins.size()>=5,"Expert break locations vary")
+	bot.reset()
 	# Exercise the actual gameplay scene, including the human input gate,
 	# alternating breaks, first-to score, final reset and a real AI stroke.
 	print("Preview checks complete: ",bot.finished_trials)
@@ -87,9 +148,10 @@ func _test() -> void:
 	check(game.referee.breaker==1 and game.referee.scores==[2,0] and game.referee.player==1,"Next frame alternates break and preserves score")
 	game._begin(0,Vector2(700,360))
 	check(game.pointer==-2,"Human cannot aim computer turn")
-	game._process(0.6)
-	game._process(0.6)
-	game._process(0.1)
+	game.computer_level = 1
+	game._process(0.7)
+	game._process(0.7)
+	game._process(0.2)
 	game._process(0.1)
 	check(game.referee.phase==Match.Phase.SHOT and game.sim.moving(),"Computer executes real stroke")
 	check(is_equal_approx(float(game.sim.last_power),AI.BREAK_POWER),"Live computer break uses common power")

@@ -1350,6 +1350,9 @@ func _computer_turn() -> bool:
 func _match_finished() -> bool:
 	return best_of>0 and maxi(referee.scores[0],referee.scores[1])>=int((best_of+1)/2)
 
+func _exit_tree() -> void:
+	ai.reset()
+
 func _update_computer(delta: float) -> void:
 	if not _computer_turn() or referee.phase!=Match.Phase.AIM or sim.moving() or stroke_left>0.0 or not sim.balls[0].active or not pending_respots.is_empty():
 		if not ai_stage.is_empty():
@@ -1360,6 +1363,7 @@ func _update_computer(delta: float) -> void:
 	if ai_stage.is_empty():
 		ai.level = computer_level
 		ai.start(sim,referee)
+		ai.start_async()
 		ai_stage = "think"
 		ai_elapsed = 0.0
 		power = 0.0
@@ -1371,10 +1375,10 @@ func _update_computer(delta: float) -> void:
 		dirty = true
 	ai_elapsed += delta
 	if ai_stage=="think":
-		var complete := ai.search_slice()
+		var complete := ai.poll_search()
 		# Never monopolise the clock or the rendering thread. Use the best
 		# completed preview, or the geometric fallback if time is limited.
-		if ai_elapsed<0.55 or (not complete and ai_elapsed<3.2 and referee.clock>4.0):
+		if ai_elapsed<0.65 or (not complete and ai_elapsed<ai.search_seconds()+0.8 and referee.clock>5.0):
 			return
 		ai_plan = ai.choose()
 		if ai_plan.is_empty():
