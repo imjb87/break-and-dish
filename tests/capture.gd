@@ -204,9 +204,9 @@ func _capture() -> void:
 	scene._update_match_feedback(0.01)
 	scene._update_match_feedback(0.08)
 	var entering_ok: bool = scene.notice_display_kind=="foul" and scene.notice_slide>0.0 and scene.notice_slide<1.0
-	var entering_x: float = scene._notice_rect(scene.notice_display_text,22).position.x
+	var entering_y: float = scene._notice_rect(scene.notice_display_text,22).position.y
 	scene._update_match_feedback(0.4)
-	var arrived_ok: bool = scene.notice_slide==1.0 and scene._notice_rect(scene.notice_display_text,22).position.x<entering_x
+	var arrived_ok: bool = scene.notice_slide==1.0 and scene._notice_rect(scene.notice_display_text,22).position.y<entering_y
 	scene.dirty = true
 	await process_frame
 	await process_frame

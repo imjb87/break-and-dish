@@ -1345,7 +1345,7 @@ func _update_notice_animation(delta: float) -> void:
 		elif notice_left>0.0 and referee.phase!=Match.Phase.SHOT:
 			desired = notice_text
 			kind = "status"
-	# Each new banner enters from the right. On a foul-to-hand transition
+	# Each new banner rises from below the screen. On a foul-to-hand transition
 	# slide the old message out first, then bring in the replacement.
 	if desired!=notice_display_text or kind!=notice_display_kind:
 		if notice_slide>0.0 and not notice_display_text.is_empty():
@@ -1365,9 +1365,9 @@ func _update_notice_animation(delta: float) -> void:
 func _notice_rect(text: String, size: int) -> Rect2:
 	var width := minf(MATCH_NOTICE.size.x,score_font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x+58.0)
 	var resting := Rect2(MATCH_NOTICE.end.x-width,MATCH_NOTICE.position.y,width,MATCH_NOTICE.size.y)
-	var right_edge := (1280.0+screen_size.x)*0.5
+	var bottom_edge := (720.0+screen_size.y)*0.5
 	var t := 1.0-pow(1.0-notice_slide,3.0)
-	resting.position.x += (right_edge-resting.position.x+2.0)*(1.0-t)
+	resting.position.y += (bottom_edge-resting.position.y+2.0)*(1.0-t)
 	return resting
 
 func _draw_referee_notice() -> void:
