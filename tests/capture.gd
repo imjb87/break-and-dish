@@ -128,13 +128,17 @@ func _capture() -> void:
 	await RenderingServer.frame_post_draw
 	var match_compact_result := root.get_texture().get_image().save_png("user://match_hud.png")
 	# Capture the real spin picker and populated tray with no table overlay.
-	scene.spin_open = true
+	scene._begin(0,scene._spin_rect().get_center())
+	var spin_open_ok: bool = scene.spin_open
 	scene.spin_tween = 1.0
 	scene.dirty = true
 	await process_frame
 	await RenderingServer.frame_post_draw
 	var match_spin_result := root.get_texture().get_image().save_png("user://match_spin.png")
-	scene.spin_open = false
+	scene._begin(0,scene.SPIN_CENTER-Vector2(0,129))
+	scene._end(0,scene.SPIN_CENTER-Vector2(0,129),false)
+	var match_spin_ok: bool = spin_open_ok and not scene.spin_open and absf(scene.spin.y+0.5)<0.001
+	scene.spin = Vector2.ZERO
 	scene.spin_tween = 0.0
 	for i in range(1,7):
 		var ball = scene.sim.balls[i]
@@ -163,7 +167,7 @@ func _capture() -> void:
 	var depth_ok := await _spatial_pocket_check(scene)
 	var cue_ok := await _spatial_cue_check(scene)
 	var numbers_ok := await _spatial_numbers_check(scene)
-	quit(0 if result==OK and spin_result==OK and action_result==OK and wide_result==OK and tray_result==OK and power_result==OK and matched_result==OK and hud_result==OK and match_hud_result==OK and match_compact_result==OK and match_end_result==OK and match_spin_result==OK and match_return_result==OK and pickup_result==OK and legacy_result==OK and spatial_ok and mask_ok and depth_ok and cue_ok and numbers_ok else 1)
+	quit(0 if result==OK and spin_result==OK and action_result==OK and wide_result==OK and tray_result==OK and power_result==OK and matched_result==OK and hud_result==OK and match_hud_result==OK and match_compact_result==OK and match_end_result==OK and match_spin_result==OK and match_spin_ok and match_return_result==OK and pickup_result==OK and legacy_result==OK and spatial_ok and mask_ok and depth_ok and cue_ok and numbers_ok else 1)
 
 func _pocket_mask_check(scene: Node2D) -> bool:
 	var viewport := SubViewport.new()

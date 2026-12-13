@@ -9,14 +9,13 @@ const RETURN_Y := 703.0
 # Reserve independent match UI gutters; never place a HUD on the cabinet.
 const CABINET_BOUNDS := Rect2(82,54,1116,636)
 const MATCH_CANVAS := Vector2(1440,800)
-const MATCH_RETURN := Rect2(430,719,420,30)
-const MATCH_HUD_LEFT := Rect2(170,-27,360,69)
-const MATCH_HUD_RIGHT := Rect2(750,-27,360,69)
-const MATCH_HUD_CLOCK := Rect2(548,-27,184,69)
+const MATCH_RETURN := Rect2(414,718,452,33)
+const MATCH_HUD_LEFT := Rect2(105,-28,447,70)
+const MATCH_HUD_RIGHT := Rect2(728,-28,447,70)
+const MATCH_HUD_CLOCK := Rect2(562,-28,156,70)
 const MATCH_RETURN_TEXTURE = preload("res://assets/match_return.svg")
 const MATCH_PLAYER_TEXTURE = preload("res://assets/match_player.svg")
 const MATCH_CLOCK_TEXTURE = preload("res://assets/match_clock.svg")
-const MATCH_SPIN_RADIUS := 59.0
 const POWER_SHIFT := -68.0
 const AIM_SHIFT := 68.0
 const SIDE_LEFT = preload("res://assets/power_track.svg")
@@ -133,12 +132,12 @@ func _ready() -> void:
 	# for broadcast-style lettering rather than platform-dependent fonts.
 	broadcast_font = FontVariation.new()
 	broadcast_font.base_font = font
-	broadcast_font.variation_transform = Transform2D(Vector2(0.90,0),Vector2(0,1),Vector2.ZERO)
-	broadcast_font.variation_embolden = 0.35
+	broadcast_font.variation_transform = Transform2D(Vector2(1.0,0),Vector2(0,1),Vector2.ZERO)
+	broadcast_font.variation_embolden = 0.12
 	score_font = FontVariation.new()
 	score_font.base_font = font
-	score_font.variation_transform = Transform2D(Vector2(0.86,0),Vector2(0,1),Vector2.ZERO)
-	score_font.variation_embolden = 0.75
+	score_font.variation_transform = Transform2D(Vector2(0.96,0),Vector2(0,1),Vector2.ZERO)
+	score_font.variation_embolden = 0.45
 	_make_cloth_grain()
 	_make_cue_shadow()
 	background_layer = Node2D.new()
@@ -217,7 +216,7 @@ func _layout() -> void:
 func _process(delta: float) -> void:
 	if match_mode:
 		_tick_match(delta)
-	var target_slide := 1.0 if sim.moving() or not sim.balls[0].active or _white_pickup_visible() or (match_mode and spin_open) else 0.0
+	var target_slide := 1.0 if sim.moving() or not sim.balls[0].active or _white_pickup_visible() else 0.0
 	var next_slide := move_toward(controls_slide,target_slide,delta*5.5)
 	if next_slide != controls_slide:
 		controls_slide = next_slide
@@ -341,13 +340,7 @@ func _menu_rect() -> Rect2:
 	return Rect2(-8.0+side_left_delta-27.0,14,54,54)
 
 func _spin_rect() -> Rect2:
-	if match_mode:
-		return Rect2(_match_spin_centre().x-32.5,-23,65,64)
-	return Rect2(1296.0+side_right_delta-32.5,12,65,64) if editor_mode else SPIN_RECT
-
-func _match_spin_centre() -> Vector2:
-	var right_edge := (1280.0+screen_size.x)*0.5
-	return Vector2((CABINET_BOUNDS.end.x+right_edge)*0.5,105.0)
+	return Rect2(1296.0+side_right_delta-32.5,12,65,64) if editor_mode or match_mode else SPIN_RECT
 
 func _reset_rect() -> Rect2:
 	return Rect2(1296.0+side_right_delta-30.0,85,60,50) if editor_mode else RESET_RECT
@@ -519,11 +512,9 @@ func _cue_hit(p: Vector2) -> bool:
 	return p.distance_squared_to(nearest)<=24.0*24.0
 
 func _set_spin(p: Vector2) -> void:
-	var centre := _match_spin_centre() if match_mode else SPIN_CENTER
-	var radius := MATCH_SPIN_RADIUS if match_mode else SPIN_RADIUS
-	var offset := p-centre
-	if offset.length()<=radius*1.25:
-		spin = (offset/radius).limit_length(0.87)
+	var offset := p-SPIN_CENTER
+	if offset.length()<=SPIN_RADIUS*1.25:
+		spin = (offset/SPIN_RADIUS).limit_length(0.87)
 
 func _reset() -> void:
 	controls_slide = 0.0
@@ -726,7 +717,7 @@ func _return_entrance(radius: float) -> Vector2:
 
 func _return_radius(number: int) -> float:
 	var radius := Physics.WHITE_RADIUS if number==0 else Physics.RADIUS
-	return radius*0.86 if match_mode else radius
+	return radius*0.95 if match_mode else radius
 
 func _return_destination(index: int) -> Vector2:
 	# Capsule ends follow the ball radius, with no rectangular gaps.
@@ -875,20 +866,15 @@ func _draw_spin_layer() -> void:
 	if spin_tween<=0.0:
 		return
 	var t := smoothstep(0.0,1.0,spin_tween)
-	if not match_mode:
-		spin_layer.draw_rect(Rect2(-position,screen_size),Color(0.01,0.02,0.035,0.76*t))
-	var centre := _spin_rect().get_center().lerp(_match_spin_centre() if match_mode else SPIN_CENTER,t)
-	var radius := lerpf(23.0,MATCH_SPIN_RADIUS if match_mode else SPIN_RADIUS,t)
+	spin_layer.draw_rect(Rect2((Vector2(1280,720)-screen_size)*0.5,screen_size),Color(0.01,0.02,0.035,0.76*t))
+	var centre := _spin_rect().get_center().lerp(SPIN_CENTER,t)
+	var radius := lerpf(23.0,SPIN_RADIUS,t)
 	var size := Vector2.ONE*radius*2.0
 	spin_layer.draw_texture_rect(BALL_SHADOW,Rect2(centre-size*0.58+Vector2(5,12),size*1.16),false)
 	spin_layer.draw_texture_rect(SPIN_TEXTURE,Rect2(centre-size*0.5,size),false)
-	spin_layer.draw_arc(centre+spin*radius,lerpf(4.5,8.0 if match_mode else 31.0,t),0,TAU,80,Color("#ef2335"),lerpf(2.4,3.5 if match_mode else 9.0,t),true)
+	spin_layer.draw_arc(centre+spin*radius,lerpf(4.5,31.0,t),0,TAU,80,Color("#ef2335"),lerpf(2.4,9.0,t),true)
 	if t>0.8:
-		if match_mode:
-			var label_width := broadcast_font.get_string_size("CUE SPIN",HORIZONTAL_ALIGNMENT_LEFT,-1,13).x
-			spin_layer.draw_string(broadcast_font,centre+Vector2(-label_width*0.5,81),"CUE SPIN",HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color(1,1,1,t))
-		else:
-			spin_layer.draw_string(font,Vector2(585,84),"CUE SPIN",HORIZONTAL_ALIGNMENT_LEFT,-1,22,Color(1,1,1,t))
+		spin_layer.draw_string(font,Vector2(585,84),"CUE SPIN",HORIZONTAL_ALIGNMENT_LEFT,-1,22,Color(1,1,1,t))
 
 func _aim() -> void:
 	if use_spatial:
@@ -973,12 +959,7 @@ func _hud() -> void:
 			var y := menu.position.y+15.0+i*12.0
 			draw_line(Vector2(menu.position.x+13.0,y),Vector2(menu.end.x-13.0,y),Color.WHITE,3,true)
 	var spin_centre := _spin_rect().get_center()
-	if match_mode:
-		draw_circle(spin_centre+Vector2(0,2),34,Color("#070c12"),true,-1,true)
-		draw_circle(spin_centre,32,Color("#53616c"),true,-1,true)
-		draw_circle(spin_centre,30,Color("#18232d"),true,-1,true)
-		draw_arc(spin_centre,31.0,PI,TAU,48,Color("#82909b"),1.0,true)
-	elif editor_mode:
+	if editor_mode or match_mode:
 		draw_circle(spin_centre+Vector2(0,2),34,Color("#090d16"),true,-1,true)
 		draw_circle(spin_centre,32,Color("#8c8996"),true,-1,true)
 		draw_circle(spin_centre,30,Color("#252630"),true,-1,true)
@@ -1098,7 +1079,7 @@ func _group_tint(group: int) -> Color:
 	return Color("#b2c4ce")
 
 func _match_ball_position(player_index: int, slot: int) -> Vector2:
-	return Vector2(207.0+slot*27.0 if player_index==0 else 1073.0-slot*27.0,20.0)
+	return Vector2(142.0+slot*31.0 if player_index==0 else 1138.0-slot*31.0,20.0)
 
 func _sync_match_balls() -> void:
 	for player_index in range(2):
@@ -1109,10 +1090,10 @@ func _sync_match_balls() -> void:
 		for ball in sim.balls:
 			if not ball.active or ball.kind!=group or slot>=7:
 				continue
-			_sphere(hud_sprites[player_index*7+slot],_match_ball_position(player_index,slot),9.6,ball.kind,ball.number,Basis.IDENTITY)
+			_sphere(hud_sprites[player_index*7+slot],_match_ball_position(player_index,slot),11.5,ball.kind,ball.number,Basis.IDENTITY)
 			slot += 1
 		if slot==0:
-			_sphere(hud_sprites[player_index*7],_match_ball_position(player_index,0),9.6,Physics.Kind.BLACK,8,Basis.IDENTITY)
+			_sphere(hud_sprites[player_index*7],_match_ball_position(player_index,0),11.5,Physics.Kind.BLACK,8,Basis.IDENTITY)
 
 func _draw_match_hud() -> void:
 	for player_index in range(2):
@@ -1121,48 +1102,57 @@ func _draw_match_hud() -> void:
 		var group: int = referee.groups[player_index]
 		var tint := _group_tint(group)
 		var active := player_index==referee.player and referee.phase!=Match.Phase.FRAME_OVER
-		draw_texture_rect(MATCH_PLAYER_TEXTURE,rect,false)
-		var accent := tint if group!=Match.OPEN else Color("#64d3d2")
-		if active:
-			draw_rect(Rect2(rect.position.x+18,rect.position.y+2,rect.size.x-36,2),accent)
-			draw_rect(Rect2(rect.position.x+18,rect.end.y-4,rect.size.x-36,2),accent.darkened(0.26))
-		var name_x := 197.0 if left else 1083.0
+		if left:
+			draw_texture_rect(MATCH_PLAYER_TEXTURE,rect,false)
+		else:
+			draw_set_transform(Vector2(rect.position.x+rect.size.x,rect.position.y),0.0,Vector2(-1,1))
+			draw_texture_rect(MATCH_PLAYER_TEXTURE,Rect2(Vector2.ZERO,rect.size),false)
+			draw_set_transform(Vector2.ZERO)
+		var accent := tint if group!=Match.OPEN else Color("#8bdae0")
+		var name_x := 129.0 if left else 1151.0
 		var align_mode := HORIZONTAL_ALIGNMENT_LEFT if left else HORIZONTAL_ALIGNMENT_RIGHT
-		_broadcast_text(Vector2(name_x,-2),"PLAYER %d" % (player_index+1),24,Color("#f3f7fa") if active else Color("#b4c0ca"),align_mode,true)
+		if active:
+			# A single inset indicator, not a bright outline around the card.
+			var marker_x := rect.position.x+7.0 if left else rect.end.x-11.0
+			draw_rect(Rect2(marker_x,-11,4,36),accent.darkened(0.48))
+			draw_rect(Rect2(marker_x,-10,2,34),accent)
+			draw_rect(Rect2(marker_x,-11,4,1),accent.lightened(0.4))
+		_broadcast_text(Vector2(name_x,-2),"PLAYER %d" % (player_index+1),23,Color("#f1f3f4") if active else Color("#bcc4ca"),align_mode,true)
 		if group==Match.OPEN:
-			_broadcast_text(Vector2(name_x,25),"OPEN TABLE",14,Color("#9eafbb"),align_mode)
+			_broadcast_text(Vector2(name_x,25),"OPEN TABLE",14,Color("#a7b2ba"),align_mode)
 		else:
 			var remaining: int = referee.colour_left(sim,group)
 			if remaining==0:
-				draw_circle(_match_ball_position(player_index,0),11.5,Color("#080d12"),true,-1,true)
-				_broadcast_text(Vector2(name_x+(27.0 if left else -27.0),25),"ON THE BLACK",13,Color("#d5dfe6"),align_mode)
+				draw_circle(_match_ball_position(player_index,0),13.0,Color("#080b0e"),true,-1,true)
+				_broadcast_text(Vector2(name_x+(36.0 if left else -36.0),25),"ON THE BLACK",14,Color("#d5dce0"),align_mode)
 			else:
 				for slot in range(7):
 					var at := _match_ball_position(player_index,slot)
-					draw_circle(at,12.0,Color("#0a1016"),true,-1,true)
-					draw_arc(at,11.1,0,TAU,36,Color("#414d57") if slot>=remaining else Color("#53606a"),1.1,true)
-		var score_x := 487.0 if left else 793.0
-		var score_rect := Rect2(score_x-28,-19,56,52)
-		_panel(score_rect,Color("#10171f"),7,Color("#3b4853"))
-		_broadcast_text(Vector2(score_x,11),str(referee.scores[player_index]),34,Color("#f5f8fa"),HORIZONTAL_ALIGNMENT_CENTER,true)
-		_broadcast_text(Vector2(score_x,26),"FRAMES",10,Color("#8698a6"),HORIZONTAL_ALIGNMENT_CENTER)
+					draw_circle(at+Vector2(0,1),13.2,Color("#080b0e"),true,-1,true)
+					draw_circle(at,12.5,Color("#11171c"),true,-1,true)
+					draw_arc(at,12.2,0,PI,32,Color("#69747a"),1.0,true)
+					draw_arc(at,12.2,PI,TAU,32,Color("#252d33"),1.0,true)
+		var score_x := 506.0 if left else 774.0
+		_broadcast_text(Vector2(score_x,13),str(referee.scores[player_index]),36,Color("#f5f6f7"),HORIZONTAL_ALIGNMENT_CENTER,true)
+		_broadcast_text(Vector2(score_x,28),"FRAMES",10,Color("#a4afb7"),HORIZONTAL_ALIGNMENT_CENTER)
 		if active:
-			var active_x := name_x+(151.0 if left else -151.0)
-			draw_circle(Vector2(active_x,-10),3.5,accent,true,-1,true)
+			var active_x := 391.0 if left else 889.0
+			_broadcast_text(Vector2(active_x,-3),"AT TABLE",10,accent,HORIZONTAL_ALIGNMENT_CENTER,true)
 	var running := referee.phase==Match.Phase.AIM
 	var urgent := running and referee.clock<=5.0
-	var clock_tint := Color("#ff686c") if urgent else Color("#edf5f8")
+	var clock_tint := Color("#ff7974") if urgent else Color("#f0f4f6")
 	draw_texture_rect(MATCH_CLOCK_TEXTURE,MATCH_HUD_CLOCK,false)
 	var clock_centre := Vector2(640,7)
-	draw_arc(clock_centre,29.0,-PI*0.5,PI*1.5,80,Color("#31414d"),3.0,true)
+	draw_arc(clock_centre,29.0,-PI*0.5,PI*1.5,96,Color("#333b40"),3.0,true)
 	if running:
 		var fraction := clampf(referee.clock/Match.SHOT_SECONDS,0.0,1.0)
-		draw_arc(clock_centre,29.0,-PI*0.5,-PI*0.5+TAU*fraction,80,Color("#ef555e") if urgent else Color("#64d3d2"),3.0,true)
-	_broadcast_text(Vector2(640,16),"%02d" % ceili(referee.clock) if running else "—",29,clock_tint,HORIZONTAL_ALIGNMENT_CENTER,true)
-	_broadcast_text(Vector2(640,29),"SHOT CLOCK",8,Color("#91a4b1"),HORIZONTAL_ALIGNMENT_CENTER)
-	# Status and frame action sit in a dedicated footer gap, never on the rail.
+		var gauge := Color("#f15d55") if urgent else Color("#85ccd1")
+		draw_arc(clock_centre,29.0,-PI*0.5,-PI*0.5+TAU*fraction,96,gauge.darkened(0.25),3.5,true)
+		draw_arc(clock_centre,29.5,-PI*0.5,-PI*0.5+TAU*fraction,96,gauge,1.4,true)
+	_broadcast_text(Vector2(640,15),"%02d" % ceili(referee.clock) if running else "—",29,clock_tint,HORIZONTAL_ALIGNMENT_CENTER,true)
+	_broadcast_text(Vector2(640,27),"SECONDS",9,Color("#9eabb4"),HORIZONTAL_ALIGNMENT_CENTER)
 	if referee.phase==Match.Phase.FRAME_OVER:
-		_panel(NEXT_FRAME,Color("#1a2731"),5,Color("#526670"))
-		_broadcast_text(Vector2(640,709),"PLAYER %d WINS  •  TAP FOR NEXT FRAME" % (referee.winner+1),13,Color("#edf5f7"),HORIZONTAL_ALIGNMENT_CENTER,true)
+		_panel(NEXT_FRAME,Color("#20272d"),4,Color("#52616a"))
+		_broadcast_text(Vector2(640,709),"PLAYER %d WINS  •  TAP FOR NEXT FRAME" % (referee.winner+1),13,Color("#e9eef1"),HORIZONTAL_ALIGNMENT_CENTER,true)
 	else:
-		_broadcast_text(Vector2(640,707),referee.message.to_upper(),13,Color("#aebec9"),HORIZONTAL_ALIGNMENT_CENTER,true)
+		_broadcast_text(Vector2(640,707),referee.message.to_upper(),13,Color("#c0c9ce"),HORIZONTAL_ALIGNMENT_CENTER)
