@@ -11,10 +11,10 @@ func _ready() -> void:
 	sim.empty_table()
 	# Compose foreground subjects rather than showing the whole table.
 	# Ball scale stays physical; only the showcase camera changes.
-	sim.place_white(Vector2(490,575))
-	sim.place_object(8,Vector2(435,591))
+	sim.place_white(Vector2(540,550))
+	sim.place_object(8,Vector2(472,591))
 	sim.place_object(3,Vector2(432,520))
-	sim.place_object(12,Vector2(820,581))
+	sim.place_object(12,Vector2(805,581))
 	sim.place_object(6,Vector2(903,526))
 	sim.place_object(10,Vector2(865,454))
 	var grain := Image.create(128,128,false,Image.FORMAT_RGB8)
@@ -51,7 +51,7 @@ func _ready() -> void:
 		var material := mesh.material_override as ShaderMaterial
 		material.set_shader_parameter("ball_kind",ball.kind)
 		material.set_shader_parameter("ball_number",float(ball.number))
-		var facing := Basis(Vector3.RIGHT,-1.13) if ball.number in [8,12] else ball.orientation
+		var facing: Basis = Basis(Vector3.RIGHT,-1.13) if ball.number in [8,12] else ball.orientation
 		material.set_shader_parameter("axis_x",facing.x)
 		material.set_shader_parameter("axis_y",facing.y)
 		material.set_shader_parameter("axis_z",facing.z)
