@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1536" height="1536" viewBox="0 0 512 512"><defs>
+<radialGradient id="resin" cx=".34" cy=".29" r=".75" fx=".36" fy=".30"><stop stop-color="#fffdf5"/><stop offset=".30" stop-color="#f6f2e6"/><stop offset=".55" stop-color="#e7e1d4"/><stop offset=".75" stop-color="#c0bcaf"/><stop offset=".91" stop-color="#8e9792"/><stop offset="1" stop-color="#697d80"/></radialGradient>
+<radialGradient id="bounce" cx=".53" cy=".98" r=".57"><stop stop-color="#9ccece" stop-opacity=".34"/><stop offset=".52" stop-color="#a2c0c0" stop-opacity=".10"/><stop offset="1" stop-color="#a2c0c0" stop-opacity="0"/></radialGradient>
+<radialGradient id="rim" cx=".5" cy=".5" r=".5"><stop offset=".80" stop-color="#10282e" stop-opacity="0"/><stop offset=".96" stop-color="#132b30" stop-opacity=".10"/><stop offset="1" stop-color="#0c1a21" stop-opacity=".33"/></radialGradient>
+<radialGradient id="halo"><stop stop-color="#fff" stop-opacity=".72"/><stop offset=".45" stop-color="#fff" stop-opacity=".30"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+<linearGradient id="softbox" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".96"/><stop offset="1" stop-color="#fffdf2" stop-opacity=".72"/></linearGradient>
+<clipPath id="sphere"><circle cx="256" cy="256" r="254.5"/></clipPath></defs>
+<g clip-path="url(#sphere)"><circle cx="256" cy="256" r="255" fill="url(#resin)"/><circle cx="256" cy="256" r="255" fill="url(#bounce)"/><circle cx="256" cy="256" r="255" fill="url(#rim)"/>
+<ellipse cx="174" cy="134" rx="91" ry="64" fill="url(#halo)" transform="rotate(-24 174 134)"/>
+<path d="M117 132Q154 99 204 93Q223 91 225 103L227 116Q173 118 129 150Q120 154 116 145Z" fill="url(#softbox)"/>
+<path d="M237 92Q253 91 268 96L266 112L239 114Z" fill="#fff" opacity=".65"/>
+<path d="M339 120Q362 127 378 144L371 154Q355 139 335 134Z" fill="#fff" opacity=".45"/>
+<path d="M139 441Q222 481 309 457" stroke="#e5f5ee" stroke-opacity=".12" stroke-width="4" fill="none" stroke-linecap="round"/></g></svg>

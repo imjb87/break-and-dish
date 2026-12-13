@@ -1,1 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 64 64"><rect width="64" height="64" rx="6" fill="#315a76"/><path d="M0 45L64 20V64H0Z" fill="#27475e"/><circle cx="32" cy="22" r="12" fill="#a7c6d5"/><path d="M10 64V55C10 43 20 38 32 38S54 43 54 55V64Z" fill="#a7c6d5"/><path d="M22 40L32 48 42 40 38 64H26Z" fill="#d1e0e5"/><path d="M29 49L35 49 37 64H27Z" fill="#486779"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 64 64"><defs>
+<radialGradient id="bg" cx=".5" cy=".32" r=".76"><stop stop-color="#397b94"/><stop offset=".62" stop-color="#25485d"/><stop offset="1" stop-color="#111d2a"/></radialGradient>
+<linearGradient id="head" x1="0" y1="0" x2=".9" y2="1"><stop stop-color="#41505d"/><stop offset=".38" stop-color="#22313c"/><stop offset="1" stop-color="#101923"/></linearGradient>
+<linearGradient id="shirt" x1="0" y1="0" x2="1" y2=".9"><stop stop-color="#d4dce0"/><stop offset="1" stop-color="#657986"/></linearGradient>
+<linearGradient id="vest" x1="0" y1="0" x2=".8" y2="1"><stop stop-color="#34434e"/><stop offset="1" stop-color="#111b25"/></linearGradient>
+<clipPath id="c"><rect width="64" height="64" rx="7"/></clipPath></defs>
+<g clip-path="url(#c)"><rect width="64" height="64" fill="url(#bg)"/>
+<path d="M5 51L50 6M16 64L64 16" stroke="#c6e4ec" stroke-opacity=".055" stroke-width="10"/>
+<g >
+<path d="M8 64L12 54Q14 45 25 42L29 38H39L43 42Q55 45 58 55L60 64Z" fill="url(#shirt)" stroke="#14232e" stroke-width=".6"/>
+<path d="M27 34L27 42L34 49L43 41L38 34Z" fill="#24333e" stroke="#607782" stroke-width=".55"/>
+<path d="M23 14Q26 7 35 7Q44 7 48 14L47 19Q49 22 48 25L51 30Q51 31 47 32L46 36Q45 39 40 39L32 37L28 34Q24 32 23 27L20 24Q18 18 23 14Z" fill="url(#head)" stroke="#6b899a" stroke-width=".65" stroke-linejoin="round"/>
+<path d="M20 23Q17 16 23 11Q30 4 41 8Q47 8 50 14L46 17Q43 18 40 16Q34 14 30 18L28 25L26 23Q23 20 23 25L25 29L24 31Q20 28 20 23Z" fill="#101c27" stroke="#466474" stroke-width=".65"/>
+<path d="M29 13Q36 9 44 13M45 21L48 23M41 35L45 35" fill="none" stroke="#9bb6c4" stroke-opacity=".35" stroke-width=".65" stroke-linecap="round"/>
+<path d="M25 41L18 45L13 56L10 64H31L28 50Z M43 41L51 45L56 55L60 64H38L41 50Z" fill="url(#vest)" stroke="#536b79" stroke-width=".5"/>
+<path d="M27 42L34 48L30 51L25 44M41 42L34 48L39 51L44 44" fill="#d3e0e5" stroke="#344d5e" stroke-width=".55"/>
+<path d="M29 47L34 49L39 47L39 52L34 50L29 52Z" fill="#13212b"/>
+<path d="M5 66L18 4" stroke="#0d1720" stroke-width="3" stroke-linecap="round"/><path d="M5 65L18 4" stroke="#b9a17a" stroke-width="1.65" stroke-linecap="round"/><path d="M17.6 6L18 4" stroke="#dae4df" stroke-width="1.7" stroke-linecap="round"/>
+</g></g><rect x=".6" y=".6" width="62.8" height="62.8" rx="6.5" fill="none" stroke="#c6e1e8" stroke-opacity=".18" stroke-width=".8"/></svg>

@@ -29,6 +29,9 @@ const MATCH_TIMER := Rect2(600,-34,80,80)
 const MATCH_RETURN_TEXTURE = preload("res://assets/match_return.svg")
 const MATCH_POWER_TEXTURE = preload("res://assets/match_power.svg")
 const MATCH_AIM_TEXTURE = preload("res://assets/match_aim.svg")
+const MATCH_POWER_FILL = preload("res://assets/match_power_fill.svg")
+const MATCH_SPIN_TEXTURE = preload("res://assets/match_spin_ball.svg")
+const MATCH_SPIN_BEZEL = preload("res://assets/match_spin_bezel.svg")
 const HUD_PRIMARY := Color("#f4f6f7")
 const HUD_SECONDARY := Color("#a4b0b9")
 const HUD_MUTED := Color("#75838d")
@@ -953,13 +956,24 @@ func _draw_spin_layer() -> void:
 	var t := smoothstep(0.0,1.0,spin_tween)
 	spin_layer.draw_rect(Rect2((Vector2(1280,720)-screen_size)*0.5,screen_size),Color(0.01,0.02,0.035,0.76*t))
 	var centre := _spin_rect().get_center().lerp(SPIN_CENTER,t)
-	var radius := lerpf(23.0,SPIN_RADIUS,t)
+	var radius := lerpf(27.0 if match_mode else 23.0,SPIN_RADIUS,t)
 	var size := Vector2.ONE*radius*2.0
 	spin_layer.draw_texture_rect(BALL_SHADOW,Rect2(centre-size*0.58+Vector2(5,12),size*1.16),false)
-	spin_layer.draw_texture_rect(SPIN_TEXTURE,Rect2(centre-size*0.5,size),false)
-	spin_layer.draw_arc(centre+spin*radius,lerpf(4.5,31.0,t),0,TAU,80,Color("#ef2335"),lerpf(2.4,9.0,t),true)
+	spin_layer.draw_texture_rect(MATCH_SPIN_TEXTURE if match_mode else SPIN_TEXTURE,Rect2(centre-size*0.5,size),false)
+	if match_mode:
+		_draw_spin_marker(spin_layer,centre+spin*radius,lerpf(4.5,27.0,t),lerpf(2.2,7.5,t))
+	else:
+		spin_layer.draw_arc(centre+spin*radius,lerpf(4.5,31.0,t),0,TAU,80,Color("#ef2335"),lerpf(2.4,9.0,t),true)
 	if t>0.8:
-		spin_layer.draw_string(font,Vector2(585,84),"CUE SPIN",HORIZONTAL_ALIGNMENT_LEFT,-1,22,Color(1,1,1,t))
+		var face: Font = name_font if match_mode else font
+		var label_width := face.get_string_size("CUE SPIN",HORIZONTAL_ALIGNMENT_LEFT,-1,22).x
+		spin_layer.draw_string(face,Vector2(640-label_width*0.5,84),"CUE SPIN",HORIZONTAL_ALIGNMENT_LEFT,-1,22,Color(1,1,1,t))
+
+func _draw_spin_marker(layer: Node2D, at: Vector2, radius: float, weight: float) -> void:
+	# Contact point remains an overlay, not a mark baked into the resin.
+	layer.draw_arc(at+Vector2(0,weight*0.16),radius,0,TAU,80,Color(0.22,0.025,0.04,0.45),weight+0.9,true)
+	layer.draw_arc(at,radius,0,TAU,80,Color("#b81528"),weight,true)
+	layer.draw_arc(at,radius-weight*0.10,PI,TAU,40,Color("#f75a61"),maxf(0.8,weight*0.28),true)
 
 func _aim() -> void:
 	if use_spatial:
@@ -1055,25 +1069,52 @@ func _hud() -> void:
 			var y := menu.position.y+15.0+i*12.0
 			draw_line(Vector2(menu.position.x+13.0,y),Vector2(menu.end.x-13.0,y),Color.WHITE,3,true)
 	var spin_centre := _spin_rect().get_center()
-	if editor_mode or match_mode:
+	if match_mode:
+		draw_texture_rect(MATCH_SPIN_BEZEL,Rect2(spin_centre-Vector2.ONE*35.0,Vector2.ONE*70.0),false)
+	elif editor_mode:
 		draw_circle(spin_centre+Vector2(0,2),34,Color("#090d16"),true,-1,true)
 		draw_circle(spin_centre,32,Color("#8c8996"),true,-1,true)
 		draw_circle(spin_centre,30,Color("#252630"),true,-1,true)
 	var spin_size := 27.0 if editor_mode or match_mode else 19.0
-	draw_texture_rect(SPIN_TEXTURE,Rect2(spin_centre-Vector2.ONE*spin_size,Vector2.ONE*spin_size*2.0),false)
-	draw_arc(_spin_rect().get_center()+spin*(spin_size-1.0),4.5,0,TAU,24,Color("#dd2638"),2.4,true)
+	draw_texture_rect(MATCH_SPIN_TEXTURE if match_mode else SPIN_TEXTURE,Rect2(spin_centre-Vector2.ONE*spin_size,Vector2.ONE*spin_size*2.0),false)
+	if match_mode:
+		_draw_spin_marker(self,spin_centre+spin*(spin_size-1.0),4.5,2.2)
+	else:
+		draw_arc(spin_centre+spin*(spin_size-1.0),4.5,0,TAU,24,Color("#dd2638"),2.4,true)
 	# The static shell and controls are textured once; only moving parts are drawn here.
 	for i in range(48):
 		var y := 176.0+fposmod(i*8.125+wheel_offset,390.0)
 		var fade := clampf(minf(y-176.0,566.0-y)/48.0,0.0,1.0)
-		var half_width := (17.0 if i%5==0 else 11.0) if match_mode else (16.0 if i%5==0 else (11.0 if i%2==0 else 8.0))
-		draw_line(Vector2(1229-half_width+AIM_SHIFT+right_shift,y),Vector2(1229+half_width+AIM_SHIFT+right_shift,y),Color(0.07,0.08,0.10,fade*0.7),1.2,true)
-		draw_line(Vector2(1229-half_width+AIM_SHIFT+right_shift,y+1.0),Vector2(1229+half_width+AIM_SHIFT+right_shift,y+1.0),Color(0.83,0.85,0.9,fade*(0.23 if match_mode else 0.34)),0.7,true)
+		var half_width := 15.0 if match_mode else (16.0 if i%5==0 else (11.0 if i%2==0 else 8.0))
+		var wheel_x := 1229.0+AIM_SHIFT+right_shift
+		draw_line(Vector2(wheel_x-half_width,y),Vector2(wheel_x+half_width,y),Color(0.035,0.055,0.07,fade*0.85),1.2,true)
+		draw_line(Vector2(wheel_x-half_width,y+1.0),Vector2(wheel_x+half_width,y+1.0),Color(0.65,0.75,0.80,fade*(0.46 if match_mode else 0.34)),0.8,true)
+	if match_mode:
+		# Fixed reference line; the ruler scrolls with the original fine aim.
+		var wheel_x := 1229.0+AIM_SHIFT+right_shift
+		draw_line(Vector2(wheel_x-23,371),Vector2(wheel_x+23,371),Color(HUD_ACCENT,0.13),6.0,true)
+		draw_line(Vector2(wheel_x-20,371),Vector2(wheel_x+20,371),HUD_ACCENT,2.0,true)
+		draw_colored_polygon(PackedVector2Array([Vector2(wheel_x-27,367),Vector2(wheel_x-23,371),Vector2(wheel_x-27,375)]),HUD_ACCENT)
+		draw_colored_polygon(PackedVector2Array([Vector2(wheel_x+27,367),Vector2(wheel_x+23,371),Vector2(wheel_x+27,375)]),HUD_ACCENT)
 	var cue_y := POWER_TOP+POWER_TRAVEL*power
 	var track_height := POWER_BOTTOM-POWER_TOP
 	var track_rect := Rect2(49+POWER_SHIFT+left_shift,POWER_TOP,22,track_height)
-	var brightness := lerpf(0.23,1.0,sqrt(power))
-	draw_texture_rect(POWER_FILL,track_rect,false,Color(brightness,brightness,brightness))
+	if match_mode:
+		# The actual cue still retracts exactly as before. The exposed
+		# calibrated strip lights progressively from yellow to red.
+		draw_texture_rect(MATCH_POWER_FILL,track_rect,false,Color(0.19,0.19,0.19))
+		var active_height := clampf(cue_y-POWER_TOP,0.0,track_height)
+		if active_height>0.0:
+			var source_height := MATCH_POWER_FILL.get_height()*active_height/track_height
+			draw_texture_rect_region(MATCH_POWER_FILL,Rect2(track_rect.position,Vector2(track_rect.size.x,active_height)),Rect2(0,0,MATCH_POWER_FILL.get_width(),source_height))
+		for tick in range(6):
+			var y := POWER_TOP+tick*track_height/5.0
+			var tint := Color("#b2c0c7") if tick==0 or tick==5 else Color("#65757f")
+			draw_line(Vector2(track_rect.position.x-5,y),Vector2(track_rect.position.x-2,y),tint,1.0,true)
+			draw_line(Vector2(track_rect.end.x+2,y),Vector2(track_rect.end.x+5,y),tint,1.0,true)
+	else:
+		var brightness := lerpf(0.23,1.0,sqrt(power))
+		draw_texture_rect(POWER_FILL,track_rect,false,Color(brightness,brightness,brightness))
 	var cue_rect := Rect2(51+POWER_SHIFT+left_shift,cue_y,17,track_height)
 	var visible_height := minf(track_height,maxf(0.0,POWER_BOTTOM-cue_y))
 	if visible_height>0.0:
@@ -1263,11 +1304,13 @@ func _draw_match_hud() -> void:
 			draw_circle(at,15.4,Color("#0d151d"),true,-1,true)
 			draw_arc(at,15.4,PI,TAU,40,Color("#050b11"),1.2,true)
 			draw_arc(at,15.4,0,PI,40,Color("#46525c"),1.0,true)
-		_panel(avatar,Color("#253440"),9,HUD_ACCENT if active else Color("#465562"))
-		draw_texture_rect(AVATAR_ONE if left else AVATAR_TWO,avatar.grow(-5),false,Color.WHITE if active else Color("#bac5ce"))
+		_panel(Rect2(avatar.position+Vector2(0,2),avatar.size),Color("#090f16"),10,Color("#090f16"))
+		_panel(avatar,Color("#13212c"),10,HUD_ACCENT if active else Color("#3f505d"))
+		draw_texture_rect(AVATAR_ONE if left else AVATAR_TWO,avatar.grow(-4),false,Color.WHITE if active else Color("#b1bdc6"))
 		if active:
 			var inner := avatar.grow(-2)
-			draw_line(Vector2(inner.position.x+8,inner.position.y),Vector2(inner.end.x-8,inner.position.y),HUD_ACCENT,3.0,true)
+			draw_line(Vector2(inner.position.x+9,inner.position.y),Vector2(inner.end.x-9,inner.position.y),HUD_ACCENT,2.0,true)
+			draw_line(Vector2(inner.position.x+9,inner.end.y),Vector2(inner.end.x-9,inner.end.y),HUD_ACCENT,1.5,true)
 	var running := referee.phase==Match.Phase.AIM
 	var urgent := running and referee.clock<=5.0
 	var clock_centre := MATCH_TIMER.get_center()
