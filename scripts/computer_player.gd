@@ -6,6 +6,8 @@ const Physics = preload("res://scripts/pool_physics.gd")
 const Match = preload("res://scripts/international_match.gd")
 const MAX_PREVIEW_STEPS := 2400
 const PREVIEW_BUDGET_US := 2400
+# Every opponent has the same physical shot strength, including the break.
+const BREAK_POWER := 0.96
 var level := 5
 var rng := RandomNumberGenerator.new()
 var candidates: Array[Dictionary] = []
@@ -29,9 +31,6 @@ func skill() -> float:
 
 func aim_error() -> float:
 	return lerpf(0.055,0.0008,pow(skill(),0.8))
-
-func power_error() -> float:
-	return lerpf(0.27,0.018,skill())
 
 func preview_count() -> int:
 	return [0,0,0,2,3,4,6,8,10,14][clampi(level,1,10)-1]
@@ -178,7 +177,7 @@ func start(sim,referee) -> void:
 		if sim.can_place_white(start_at):
 			origin = start_at
 		var apex: Vector2 = sim.balls[1].pos
-		candidates.append(_candidate(origin,apex-origin,lerpf(0.75,0.96,skill()),Vector2.ZERO,100.0,"break"))
+		candidates.append(_candidate(origin,apex-origin,BREAK_POWER,Vector2.ZERO,100.0,"break"))
 		return
 	var on_kind: int = referee.ball_on(sim)
 	var legal: Array[int] = []
@@ -343,11 +342,12 @@ func choose() -> Dictionary:
 	else:
 		var range_size := mini(candidates.size(),maxi(1,ceili(5.0*(1.0-skill()))))
 		chosen = candidates[rng.randi_range(0,range_size-1)].duplicate()
-	# Deliberate human-like execution error, not a scripted pot/miss.
+	# Difficulty affects directional accuracy, not physical strength.
+	# Use the selected shot's exact power at every level. Tactical
+	# differences in speed arise only from choosing different shots.
 	var jitter := (rng.randf_range(-1.0,1.0)+rng.randf_range(-1.0,1.0))*aim_error()*0.5
 	var dir: Vector2 = chosen["direction"]
 	chosen["direction"] = dir.rotated(jitter)
-	chosen["power"] = clampf(float(chosen["power"])*(1.0+rng.randf_range(-power_error(),power_error())),0.035,1.0)
 	if level<=3:
 		chosen["spin"] = Vector2.ZERO
 	return chosen

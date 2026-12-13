@@ -23,7 +23,17 @@ func _test() -> void:
 		var err := bot.aim_error()
 		bot.start(sim,ref)
 		var choice := bot.choose()
-		check(not choice.is_empty() and float(choice["power"])>0 and float(choice["power"])<=1.0,"Break level %d" % level)
+		check(not choice.is_empty() and is_equal_approx(float(choice["power"]),AI.BREAK_POWER),"Equal break strength level %d" % level)
+		# Force identical planned shots at every skill, including both soft
+		# and full-power strokes. Only the direction may be perturbed.
+		for planned_power in [0.08,0.45,1.0]:
+			bot.reset()
+			bot.candidates.append({"origin":Vector2(400,372),"direction":Vector2.RIGHT,"power":planned_power,"spin":Vector2.ZERO,"value":100.0,"kind":"pot"})
+			for attempt in range(12):
+				var stroke := bot.choose()
+				check(is_equal_approx(float(stroke["power"]),float(planned_power)),"Identical power at level %d" % level)
+				var direction: Vector2 = stroke["direction"]
+				check(absf(direction.angle())<=err+0.00001,"Aim error bounded by level %d" % level)
 		check(sim.balls[0].pos==Vector2(400,372) and not sim.moving(),"Planning cannot alter live table")
 		if level<10:
 			bot.level += 1
@@ -82,6 +92,7 @@ func _test() -> void:
 	game._process(0.1)
 	game._process(0.1)
 	check(game.referee.phase==Match.Phase.SHOT and game.sim.moving(),"Computer executes real stroke")
+	check(is_equal_approx(float(game.sim.last_power),AI.BREAK_POWER),"Live computer break uses common power")
 	game.referee.scores[0] = 3
 	game.referee.scores[1] = 0
 	game.referee.phase = Match.Phase.FRAME_OVER
