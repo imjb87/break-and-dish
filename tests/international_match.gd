@@ -84,4 +84,24 @@ func _initialize() -> void:
 	check(m.winner==0 and m.scores[0]==1,"Early black after break loses frame")
 	m.reset_frame(1)
 	check(m.player==1 and m.clock==45.0 and m.scores[0]==1,"Alternating break and score")
+	# Guide predictions and real adjudication share the ball-on policy.
+	fresh(sim,m)
+	m.groups = [Physics.Kind.RED,Physics.Kind.YELLOW]
+	check(not m.illegal_aim(sim,1,Vector2.RIGHT),"Legal red aim")
+	check(m.illegal_aim(sim,9,Vector2.RIGHT),"Wrong group aim")
+	check(m.illegal_aim(sim,8,Vector2.RIGHT),"Early black aim")
+	check(not m.illegal_aim(sim,-1,Vector2.RIGHT),"Cushion aim is not automatically a foul")
+	m.begin_shot(sim)
+	sim.first_contact = 9
+	m.resolve(sim)
+	check(m.last_foul_player==0 and m.last_foul_reason.begins_with("No legal first contact") and m.player==1 and m.placement==1,"Wrong ball actual foul and incoming ball in hand")
+	var serial := m.foul_serial
+	m.timeout()
+	check(m.foul_serial==serial+1 and m.last_foul_player==1,"Time foul notice identifies offender")
+	fresh(sim,m)
+	m.groups = [Physics.Kind.RED,Physics.Kind.YELLOW]
+	for ball in sim.balls:
+		if ball.kind==Physics.Kind.RED:
+			ball.active = false
+	check(not m.illegal_aim(sim,8,Vector2.RIGHT) and m.illegal_aim(sim,9,Vector2.RIGHT),"Black is legal only after clearing group")
 	quit(1 if failures else 0)

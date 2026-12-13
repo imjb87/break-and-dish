@@ -9,7 +9,14 @@ const RETURN_Y := 703.0
 # Reserve independent match UI gutters; never place a HUD on the cabinet.
 const CABINET_BOUNDS := Rect2(82,54,1116,636)
 const MATCH_CANVAS := Vector2(1440,800)
-const MATCH_RETURN := Rect2(414,718,452,33)
+const MATCH_RETURN := Rect2(414,704,452,36)
+const MATCH_NOTICE := Rect2(743,654,421,30)
+const MATCH_AVATAR_LEFT := Rect2(506,-29,70,70)
+const MATCH_AVATAR_RIGHT := Rect2(704,-29,70,70)
+const FRAME_MODAL := Rect2(374,208,532,304)
+const NEXT_FRAME := Rect2(485,424,310,60)
+const AVATAR_ONE = preload("res://assets/player_one.svg")
+const AVATAR_TWO = preload("res://assets/player_two.svg")
 const MATCH_SCOREBOARD := Rect2(190,-34,900,80)
 const MATCH_PLAYER_LEFT := Rect2(190,-30,388,72)
 const MATCH_PLAYER_RIGHT := Rect2(702,-30,388,72)
@@ -116,6 +123,14 @@ var ball_sprites: Array[Sprite2D] = []
 var return_sprites: Array[Sprite2D] = []
 var hud_sprites: Array[Sprite2D] = []
 var spin_layer: Node2D
+var modal_layer: Node2D
+var modal_progress := 0.0
+var replay_pressed := false
+var seen_foul := 0
+var notice_left := 0.0
+var notice_text := ""
+var notice_is_foul := false
+var notice_message := ""
 var guide_layer: Node2D
 var cue_layer: Node2D
 var hand_layer: Node2D
@@ -127,7 +142,6 @@ const Match = preload("res://scripts/international_match.gd")
 var referee := Match.new()
 var pending_respots: Array[int] = []
 var last_clock_second := -1
-const NEXT_FRAME := Rect2(440,694,400,21)
 var palette_yellow := false
 var selected_number := -1
 var palette_sprites: Array[Sprite2D] = []
@@ -155,8 +169,8 @@ func _ready() -> void:
 	score_font.variation_embolden = 0.65
 	name_font = FontVariation.new()
 	name_font.base_font = font
-	name_font.variation_embolden = 1.0
-	name_font.spacing_glyph = 1
+	name_font.variation_embolden = 0.90
+	name_font.spacing_glyph = 0
 	hud_alpha.resize(14)
 	hud_alpha.fill(0.0)
 	_make_cloth_grain()
@@ -207,6 +221,10 @@ func _ready() -> void:
 	spin_layer.z_index = 3
 	add_child(spin_layer)
 	spin_layer.draw.connect(_draw_spin_layer)
+	modal_layer = Node2D.new()
+	modal_layer.z_index = 10
+	add_child(modal_layer)
+	modal_layer.draw.connect(_draw_frame_modal)
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 	if match_mode:
@@ -314,12 +332,14 @@ func _process(delta: float) -> void:
 		referee.ready(referee.message)
 	if match_mode:
 		_update_match_indicators(delta)
+		_update_match_feedback(delta)
 	if dirty or show_diagnostics:
 		_sync_spheres()
 		guide_layer.queue_redraw()
 		cue_layer.queue_redraw()
 		hand_layer.queue_redraw()
 		spin_layer.queue_redraw()
+		modal_layer.queue_redraw()
 		queue_redraw()
 		dirty = false
 
@@ -370,6 +390,13 @@ func _reset_rect() -> Rect2:
 
 func _begin(id: int,p: Vector2) -> void:
 	if pointer != -2:
+		return
+	if match_mode and referee.phase==Match.Phase.FRAME_OVER:
+		if modal_progress>=0.95 and NEXT_FRAME.has_point(p):
+			pointer = id
+			gesture = "replay"
+			replay_pressed = true
+			dirty = true
 		return
 	if match_mode and _match_tap(p):
 		return
@@ -445,6 +472,10 @@ func _begin(id: int,p: Vector2) -> void:
 func _drag(id: int,p: Vector2) -> void:
 	if pointer != id:
 		return
+	if gesture=="replay":
+		replay_pressed = NEXT_FRAME.has_point(p)
+		dirty = true
+		return
 	if match_mode and referee.phase!=Match.Phase.AIM:
 		return
 	if gesture == "spin":
@@ -480,6 +511,16 @@ func _drag(id: int,p: Vector2) -> void:
 
 func _end(id: int,p: Vector2,cancelled: bool) -> void:
 	if pointer != id:
+		return
+	if gesture=="replay":
+		var replay := not cancelled and NEXT_FRAME.has_point(p) and referee.phase==Match.Phase.FRAME_OVER
+		pointer = -2
+		gesture = ""
+		replay_pressed = false
+		if replay:
+			referee.reset_frame(1-referee.breaker)
+			_reset()
+		dirty = true
 		return
 	if match_mode and referee.phase!=Match.Phase.AIM:
 		_cancel_match_input()
@@ -540,6 +581,13 @@ func _set_spin(p: Vector2) -> void:
 		spin = (offset/SPIN_RADIUS).limit_length(0.87)
 
 func _reset() -> void:
+	modal_progress = 0.0
+	replay_pressed = false
+	notice_text = ""
+	notice_message = ""
+	notice_left = 0.0
+	notice_is_foul = false
+	seen_foul = referee.foul_serial
 	hud_groups = [-1,-1]
 	hud_alpha.fill(0.0)
 	hud_black_alpha = [0.0,0.0]
@@ -932,6 +980,17 @@ func _draw_guide() -> void:
 		trace_origin = origin
 	var target: Vector2 = cached_trace["point"]
 	_guide_line(origin,target)
+	if match_mode and referee.illegal_aim(sim,cached_trace["ball"],dir):
+		# Warning only; the real referee decides after the shot settles.
+		var r := Physics.WHITE_RADIUS
+		var warning := Color("#ff4b4b")
+		guide_layer.draw_circle(target,r,Color(0.14,0.04,0.05,0.42),true,-1,true)
+		guide_layer.draw_arc(target,r,0,TAU,48,Color("#11181e"),5.0,true)
+		guide_layer.draw_arc(target,r,0,TAU,48,warning,3.1,true)
+		var slash := Vector2(0.707,-0.707)*r*0.86
+		guide_layer.draw_line(target-slash,target+slash,Color("#11181e"),5.1,true)
+		guide_layer.draw_line(target-slash,target+slash,warning,3.2,true)
+		return
 	guide_layer.draw_arc(target,Physics.WHITE_RADIUS,0,TAU,48,Color(0.04,0.07,0.08,0.68),3.4,true)
 	guide_layer.draw_arc(target,Physics.WHITE_RADIUS,0,TAU,48,Color(1,1,1,0.92),1.8,true)
 	if cached_trace["ball"]>=0:
@@ -1077,12 +1136,7 @@ func _respot_match_objects() -> void:
 func _match_can_shoot() -> bool:
 	return pending_respots.is_empty()
 
-func _match_tap(p: Vector2) -> bool:
-	if referee.phase==Match.Phase.FRAME_OVER:
-		if NEXT_FRAME.has_point(p):
-			referee.reset_frame(1-referee.breaker)
-			_reset()
-		return true
+func _match_tap(_p: Vector2) -> bool:
 	return referee.phase!=Match.Phase.AIM
 
 # Compact single-piece broadcast score strip; all coordinates are in the
@@ -1105,7 +1159,7 @@ func _group_tint(group: int) -> Color:
 	return Color("#b2c4ce")
 
 func _match_ball_position(player_index: int, slot: int) -> Vector2:
-	return Vector2(446.0-slot*34.0 if player_index==0 else 834.0+slot*34.0,23.0)
+	return Vector2(212.0+slot*42.0 if player_index==0 else 1068.0-slot*42.0,23.0)
 
 func _hud_object(number: int):
 	for ball in sim.balls:
@@ -1158,31 +1212,40 @@ func _sync_match_balls() -> void:
 			# ball fades where it was and its neighbours stay still.
 			_sphere(hud_sprites[index],_match_ball_position(player_index,slot),13.0,group,number,Basis.IDENTITY,smoothstep(0.0,1.0,opacity))
 		if hud_black_alpha[player_index]>0.0:
-			var at := Vector2(344.0 if player_index==0 else 936.0,23.0)
+			var at := _match_ball_position(player_index,3)
 			_sphere(hud_sprites[player_index*7],at,13.0,Physics.Kind.BLACK,8,Basis.IDENTITY,smoothstep(0.0,1.0,hud_black_alpha[player_index]))
 
 # Quiet flat surfaces, generous negative space and typography-led hierarchy.
 # No metallic edging, recessed sockets, gradients or redundant labels.
+func _player_name(index: int) -> String:
+	return "Player One" if index==0 else "Player Two"
+
 func _draw_match_hud() -> void:
 	for player_index in range(2):
 		var left := player_index==0
-		var rect := MATCH_PLAYER_LEFT if left else MATCH_PLAYER_RIGHT
-		var group: int = referee.groups[player_index]
 		var active := player_index==referee.player and referee.phase!=Match.Phase.FRAME_OVER
-		var surface := HUD_PANEL if active else HUD_PANEL_IDLE
-		_panel(rect,surface,12,surface)
-		var row_centre := 344.0 if left else 936.0
-		_broadcast_text(Vector2(row_centre,-4),"PLAYER %d" % (player_index+1),26,HUD_PRIMARY if active else Color("#c1cbd3"),HORIZONTAL_ALIGNMENT_CENTER,true,true)
-		if group==Match.OPEN:
-			_broadcast_text(Vector2(row_centre,27),"OPEN TABLE",14,HUD_SECONDARY,HORIZONTAL_ALIGNMENT_CENTER)
-		var score_x := 536.0 if left else 744.0
-		var score_rect := Rect2(score_x-31,-23,62,58)
-		var score_surface := Color("#131e27") if active else Color("#111a23")
-		_panel(score_rect,score_surface,8,score_surface)
-		_broadcast_text(Vector2(score_x,19),str(referee.scores[player_index]),38,HUD_PRIMARY,HORIZONTAL_ALIGNMENT_CENTER,true)
+		var avatar := MATCH_AVATAR_LEFT if left else MATCH_AVATAR_RIGHT
+		var name_right := 488.0 if left else 792.0
+		var alignment := HORIZONTAL_ALIGNMENT_RIGHT if left else HORIZONTAL_ALIGNMENT_LEFT
+		# Compact name strip, separate recessed ball row and inner avatar.
+		var name_strip := Rect2(203,-26,291,28) if left else Rect2(786,-26,291,28)
+		_panel(name_strip,Color("#101820"),6,Color("#101820"))
+		_broadcast_text(Vector2(name_right,-6),_player_name(player_index),23,HUD_PRIMARY if active else Color("#9daab5"),alignment,true,true)
+		var score_x := 218.0 if left else 1062.0
+		var score_rect := Rect2(score_x-19,-29,38,34)
+		_panel(score_rect,Color("#283742"),8,Color("#3e4d59"))
+		_broadcast_text(Vector2(score_x,-5),str(referee.scores[player_index]),22,HUD_PRIMARY,HORIZONTAL_ALIGNMENT_CENTER,true)
+		for slot in range(7):
+			var at := _match_ball_position(player_index,slot)
+			draw_circle(at+Vector2(0,1),16.4,Color("#0a1118"),true,-1,true)
+			draw_circle(at,15.4,Color("#0d151d"),true,-1,true)
+			draw_arc(at,15.4,PI,TAU,40,Color("#050b11"),1.2,true)
+			draw_arc(at,15.4,0,PI,40,Color("#46525c"),1.0,true)
+		_panel(avatar,Color("#253440"),9,HUD_ACCENT if active else Color("#465562"))
+		draw_texture_rect(AVATAR_ONE if left else AVATAR_TWO,avatar.grow(-5),false,Color.WHITE if active else Color("#bac5ce"))
 		if active:
-			# A single small active-turn line; leave the rest of the UI quiet.
-			draw_line(Vector2(score_x-17,30),Vector2(score_x+17,30),HUD_ACCENT,3.0,true)
+			var inner := avatar.grow(-2)
+			draw_line(Vector2(inner.position.x+8,inner.position.y),Vector2(inner.end.x-8,inner.position.y),HUD_ACCENT,3.0,true)
 	var running := referee.phase==Match.Phase.AIM
 	var urgent := running and referee.clock<=5.0
 	var clock_centre := MATCH_TIMER.get_center()
@@ -1195,11 +1258,113 @@ func _draw_match_hud() -> void:
 		draw_arc(clock_centre,33.0,-PI*0.5,end_angle,96,gauge,3.5,true)
 		draw_circle(clock_centre+Vector2.from_angle(end_angle)*33.0,1.75,gauge,true,-1,true)
 	_broadcast_text(Vector2(640,17),"%02d" % ceili(referee.clock) if running else "—",32,HUD_URGENT if urgent else HUD_PRIMARY,HORIZONTAL_ALIGNMENT_CENTER,true)
+	_draw_referee_notice()
+
+func _foul_notice() -> String:
+	var who := _player_name(referee.last_foul_player)
+	var reason: String = referee.last_foul_reason
+	if reason.begins_with("In-off"):
+		return who+" potted the cue ball"
+	if reason.begins_with("No legal first contact"):
+		if referee.last_foul_target==Physics.Kind.BLACK:
+			return who+" failed to hit the black"
+		if referee.last_foul_target==Physics.Kind.RED:
+			return who+" failed to hit a red ball"
+		if referee.last_foul_target==Physics.Kind.YELLOW:
+			return who+" failed to hit a yellow ball"
+		return who+" failed to hit a ball on"
+	if reason.begins_with("No cushion"):
+		return who+" failed to pot or hit a cushion"
+	if reason.begins_with("Time foul"):
+		return who+" ran out of time"
+	if reason.begins_with("Ball off"):
+		return who+" sent a ball off the table"
+	if reason.begins_with("Failed to play away"):
+		return who+" failed to play away"
+	return who+" committed a foul"
+
+func _update_match_feedback(delta: float) -> void:
+	var target_modal := 1.0 if referee.phase==Match.Phase.FRAME_OVER else 0.0
+	var next_modal := move_toward(modal_progress,target_modal,delta/0.22)
+	if next_modal!=modal_progress:
+		modal_progress = next_modal
+		dirty = true
+	if seen_foul!=referee.foul_serial:
+		seen_foul = referee.foul_serial
+		notice_text = _foul_notice()
+		notice_is_foul = true
+		notice_left = 2.7
+		notice_message = referee.message
+		dirty = true
+	elif notice_message!=referee.message:
+		notice_message = referee.message
+		if not notice_is_foul or notice_left<=0.0:
+			notice_text = referee.message.replace("Player 1","Player One").replace("Player 2","Player Two")
+			notice_is_foul = false
+			notice_left = 2.2
+			dirty = true
+	if notice_left>0.0:
+		notice_left = maxf(0.0,notice_left-delta)
+		if notice_left<=0.0:
+			notice_is_foul = false
+		dirty = true
+
+func _draw_referee_notice() -> void:
 	if referee.phase==Match.Phase.FRAME_OVER:
-		_panel(NEXT_FRAME,HUD_PANEL,5,HUD_PANEL)
-		_broadcast_text(Vector2(640,709),"PLAYER %d WINS  •  TAP FOR NEXT FRAME" % (referee.winner+1),13,HUD_PRIMARY,HORIZONTAL_ALIGNMENT_CENTER,true)
+		return
+	var text := notice_text
+	var foul := notice_is_foul and notice_left>0.0
+	var hand := not foul and ball_in_hand and referee.phase==Match.Phase.AIM
+	if hand:
+		text = _player_name(referee.player)+" has the ball in hand"
+	elif not foul and notice_left<=0.0:
+		return
+	elif not foul and referee.phase==Match.Phase.SHOT:
+		return
+	if text.is_empty():
+		return
+	# This temporary referee notification deliberately sits over the
+	# lower cabinet rail, not the cloth; all permanent controls stay clear.
+	var size := 15
+	while size>12 and score_font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x>MATCH_NOTICE.size.x-46:
+		size -= 1
+	var width := minf(MATCH_NOTICE.size.x,score_font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x+46)
+	var rect := Rect2(MATCH_NOTICE.end.x-width,MATCH_NOTICE.position.y,width,MATCH_NOTICE.size.y)
+	var icon_centre := rect.position+Vector2(16,rect.size.y*0.5)
+	_panel(rect,Color("#090f15"),5,Color("#34414b"))
+	draw_circle(icon_centre,10.0,Color("#3e2027") if foul else Color("#243d49"),true,-1,true)
+	if foul:
+		draw_arc(icon_centre,7,0,TAU,32,HUD_URGENT,1.8,true)
+		draw_line(icon_centre+Vector2(-4.5,4.5),icon_centre+Vector2(4.5,-4.5),HUD_URGENT,1.8,true)
+	elif hand:
+		draw_texture_rect(HAND_TEXTURE,Rect2(icon_centre-Vector2.ONE*9,Vector2.ONE*18),false)
 	else:
-		_broadcast_text(Vector2(640,707),referee.message.to_upper(),13,HUD_SECONDARY,HORIZONTAL_ALIGNMENT_CENTER,true)
+		draw_circle(icon_centre,3.0,HUD_ACCENT,true,-1,true)
+	_broadcast_text(rect.position+Vector2(32,20),text,size,HUD_PRIMARY,HORIZONTAL_ALIGNMENT_LEFT,true)
+
+func _modal_box(rect: Rect2, fill: Color, corner: int, alpha: float) -> void:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(fill,alpha)
+	style.set_corner_radius_all(corner)
+	modal_layer.draw_style_box(style,rect)
+
+func _modal_text(at: Vector2, value: String, size: int, tint: Color, alpha: float, heavy: bool=true) -> void:
+	var face: Font = name_font if heavy else broadcast_font
+	var width := face.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x
+	modal_layer.draw_string(face,at-Vector2(width*0.5,0),value,HORIZONTAL_ALIGNMENT_LEFT,-1,size,Color(tint,alpha))
+
+func _draw_frame_modal() -> void:
+	if not match_mode or referee.phase!=Match.Phase.FRAME_OVER or modal_progress<=0.0:
+		return
+	var t := smoothstep(0.0,1.0,modal_progress)
+	modal_layer.draw_rect(Rect2((Vector2(1280,720)-screen_size)*0.5,screen_size),Color(0.01,0.025,0.04,0.64*t))
+	_modal_box(Rect2(FRAME_MODAL.position+Vector2(0,6),FRAME_MODAL.size),Color("#050b11"),18,t*0.7)
+	_modal_box(FRAME_MODAL,Color("#111e28"),18,t)
+	_modal_text(Vector2(640,263),"Frame Over",38,HUD_PRIMARY,t)
+	_modal_text(Vector2(640,300),_player_name(referee.winner)+" wins this frame!",23,HUD_SECONDARY,t)
+	_modal_text(Vector2(640,382),"%d  –  %d" % [referee.scores[0],referee.scores[1]],54,HUD_PRIMARY,t)
+	_modal_box(NEXT_FRAME,Color("#209f78") if replay_pressed else Color("#42c79b"),12,t)
+	_modal_text(Vector2(640,461),"Play Again",25,Color("#071e19"),t)
 
 func _match_layout_clear() -> bool:
 	var bounds := CABINET_BOUNDS
@@ -1207,7 +1372,7 @@ func _match_layout_clear() -> bool:
 	var power_bounds := Rect2(-34+side_left_delta,174,52,402)
 	var aim_bounds := Rect2(1260+side_right_delta,151,72,440)
 	var screen := Rect2((Vector2(1280,720)-screen_size)*0.5,screen_size)
-	for rect in [MATCH_SCOREBOARD,MATCH_PLAYER_LEFT,MATCH_PLAYER_RIGHT,MATCH_TIMER,MATCH_RETURN,NEXT_FRAME,spin_bounds,power_bounds,aim_bounds]:
+	for rect in [MATCH_SCOREBOARD,MATCH_PLAYER_LEFT,MATCH_PLAYER_RIGHT,MATCH_TIMER,MATCH_AVATAR_LEFT,MATCH_AVATAR_RIGHT,MATCH_RETURN,spin_bounds,power_bounds,aim_bounds]:
 		if bounds.intersects(rect) or not screen.encloses(rect):
 			return false
 	return true

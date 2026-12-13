@@ -179,12 +179,54 @@ func _capture() -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
 	var match_other_result := root.get_texture().get_image().save_png("user://match_hud_other.png")
+	# Real rendered wrong-colour guide and referee notifications.
+	scene.return_progress.clear()
+	scene.sim.empty_table()
+	scene.sim.place_white(Vector2(480,360))
+	scene.sim.place_object(1,Vector2(720,360))
+	scene.sim.place_object(9,Vector2(850,490))
+	scene.referee.player = 1
+	scene.referee.groups[0] = Physics.Kind.RED
+	scene.referee.groups[1] = Physics.Kind.YELLOW
+	scene.referee.last_foul_target = Physics.Kind.RED
+	scene.referee.last_foul_player = 0
+	scene.referee.last_foul_reason = "No legal first contact • ball in hand"
+	scene.referee.foul_serial += 1
+	scene.ball_in_hand = true
+	scene.break_placement = false
+	scene.angle = 0.0
+	scene.trace_angle = INF
+	scene._update_match_feedback(0.01)
+	scene.dirty = true
+	await process_frame
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var foul_result := root.get_texture().get_image().save_png("user://match_hud_foul.png")
+	var notice_ok: bool = scene.notice_is_foul and scene.notice_text=="Player One failed to hit a red ball" and scene.referee.illegal_aim(scene.sim,1,Vector2.RIGHT)
+	scene._update_match_feedback(3.0)
+	var hand_ok: bool = not scene.notice_is_foul and scene.ball_in_hand
+	scene.dirty = true
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var hand_result := root.get_texture().get_image().save_png("user://match_hud_hand.png")
 	scene.referee.finish(true,"Eight-ball potted • frame won")
+	scene._update_match_feedback(1.0)
 	scene.dirty = true
 	await process_frame
 	await process_frame
 	await RenderingServer.frame_post_draw
 	var match_end_result := root.get_texture().get_image().save_png("user://match_hud_end.png")
+	var old_breaker: int = scene.referee.breaker
+	var old_score: int = scene.referee.scores[1]
+	scene._begin(0,Vector2(200,300))
+	scene._end(0,scene.NEXT_FRAME.get_center(),false)
+	var outside_ok: bool = scene.referee.phase==Match.Phase.FRAME_OVER
+	scene._begin(0,scene.NEXT_FRAME.get_center())
+	scene._end(0,scene.NEXT_FRAME.get_center(),true)
+	var cancel_ok: bool = scene.referee.phase==Match.Phase.FRAME_OVER
+	scene._begin(0,scene.NEXT_FRAME.get_center())
+	scene._end(0,scene.NEXT_FRAME.get_center(),false)
+	var replay_ok: bool = scene.referee.phase==Match.Phase.AIM and scene.referee.breaker==1-old_breaker and scene.referee.scores[1]==old_score and scene.referee.clock==45.0
 	scene.match_mode = false
 	scene._layout()
 	scene._reset()
@@ -197,7 +239,7 @@ func _capture() -> void:
 	var depth_ok := await _spatial_pocket_check(scene)
 	var cue_ok := await _spatial_cue_check(scene)
 	var numbers_ok := await _spatial_numbers_check(scene)
-	quit(0 if result==OK and spin_result==OK and action_result==OK and wide_result==OK and tray_result==OK and power_result==OK and matched_result==OK and hud_result==OK and match_hud_result==OK and match_compact_result==OK and match_end_result==OK and match_open_result==OK and match_other_result==OK and match_layout_wide and match_layout_compact and match_spin_result==OK and match_spin_ok and fade_ok and match_return_result==OK and pickup_result==OK and legacy_result==OK and spatial_ok and mask_ok and depth_ok and cue_ok and numbers_ok and _number_atlas_clear(scene.NUMBERS.get_image()) else 1)
+	quit(0 if result==OK and spin_result==OK and action_result==OK and wide_result==OK and tray_result==OK and power_result==OK and matched_result==OK and hud_result==OK and match_hud_result==OK and match_compact_result==OK and match_end_result==OK and foul_result==OK and hand_result==OK and notice_ok and hand_ok and outside_ok and cancel_ok and replay_ok and match_open_result==OK and match_other_result==OK and match_layout_wide and match_layout_compact and match_spin_result==OK and match_spin_ok and fade_ok and match_return_result==OK and pickup_result==OK and legacy_result==OK and spatial_ok and mask_ok and depth_ok and cue_ok and numbers_ok and _number_atlas_clear(scene.NUMBERS.get_image()) else 1)
 
 func _pocket_mask_check(scene: Node2D) -> bool:
 	var viewport := SubViewport.new()

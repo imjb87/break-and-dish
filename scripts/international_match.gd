@@ -16,6 +16,10 @@ var winner := -1
 var target := OPEN
 var placement := 0 # 0 normal, 1 anywhere, 2 baulk
 var touching_on := false
+var foul_serial := 0
+var last_foul_player := -1
+var last_foul_reason := ""
+var last_foul_target := OPEN
 
 func opponent() -> int:
 	return 1-player
@@ -47,19 +51,48 @@ func colour_left(sim, group: int) -> int:
 			count += 1
 	return count
 
+func ball_on(sim) -> int:
+	var group := groups[player]
+	if group!=OPEN and colour_left(sim,group)==0:
+		return Physics.Kind.BLACK
+	return group
+
+func kind_on(kind: int, on_kind: int) -> bool:
+	return kind==on_kind if on_kind!=OPEN else (kind==Physics.Kind.RED or kind==Physics.Kind.YELLOW)
+
+# Warning only: a cushion-first shot can still be legal. A touching
+# ball on counts as first contact when the cue ball is played away.
+func illegal_aim(sim, hit: int, direction: Vector2) -> bool:
+	var on_kind := ball_on(sim)
+	var legal_touching := false
+	for i in range(1,sim.balls.size()):
+		var ball = sim.balls[i]
+		if not ball.active:
+			continue
+		var offset: Vector2 = ball.pos-sim.balls[0].pos
+		if offset.length()<=ball.radius+Physics.WHITE_RADIUS+0.15:
+			if direction.normalized().dot(offset.normalized())>0.001:
+				return true
+			legal_touching = legal_touching or kind_on(ball.kind,on_kind)
+	if legal_touching or hit<=0 or hit>=sim.balls.size():
+		return false
+	return not kind_on(sim.balls[hit].kind,on_kind)
+
 func begin_shot(sim) -> void:
 	phase = Phase.SHOT
-	target = groups[player]
-	if target!=OPEN and colour_left(sim,target)==0:
-		target = Physics.Kind.BLACK
+	target = ball_on(sim)
 	touching_on = false
 	for i in sim.touching:
 		var kind: int = sim.balls[i].kind
-		if kind==target or (target==OPEN and (kind==Physics.Kind.RED or kind==Physics.Kind.YELLOW)):
+		if kind_on(kind,target):
 			touching_on = true
 	placement = 0
 
 func foul(reason: String) -> void:
+	last_foul_player = player
+	last_foul_reason = reason
+	last_foul_target = target
+	foul_serial += 1
 	player = opponent()
 	placement = 1
 	breaking = false
@@ -109,7 +142,7 @@ func resolve(sim) -> Array[int]:
 	if sim.first_contact>0:
 		contact_kind = sim.balls[sim.first_contact].kind
 		contact_number = sim.balls[sim.first_contact].number
-	var on_contact := touching_on or (contact_kind==target if target!=OPEN else (contact_kind==Physics.Kind.RED or contact_kind==Physics.Kind.YELLOW))
+	var on_contact := touching_on or kind_on(contact_kind,target)
 	var reason := ""
 	if scratch:
 		reason = "In-off"
