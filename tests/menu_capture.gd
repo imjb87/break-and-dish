@@ -54,7 +54,19 @@ func _test() -> void:
 	var pause_ok: bool = game.referee.clock==game_clock and game.sim.balls[0].pos==white_at
 	await process_frame
 	await RenderingServer.frame_post_draw
-	var dropdown_capture: bool = root.get_texture().get_image().save_png("user://menu_game_dropdown.png")==OK
+	var rendered: Image = root.get_texture().get_image()
+	var dropdown_capture: bool = rendered.save_png("user://menu_game_dropdown.png")==OK
+	var native_ok: bool = game.use_spatial and game.spatial_renderer.balls[0].scale.x<0.10
+	if native_ok:
+		var renderer = game.spatial_renderer
+		for i in range(game.sim.balls.size()):
+			var ball = game.sim.balls[i]
+			native_ok = native_ok and absf(renderer.balls[i].scale.x-ball.radius*renderer.S)<0.0001
+		# Sample clear cloth, away from the cue and rack. An unscaled
+		# native mesh obscuring the table must fail the menu regression.
+		var pixel: Vector2 = game.to_global(Vector2(400,500))
+		var cloth := rendered.get_pixel(roundi(pixel.x),roundi(pixel.y))
+		native_ok = native_ok and cloth.b>cloth.r and cloth.g>cloth.r and cloth.r<0.6
 	game._begin(0,Vector2(550,360))
 	game._end(0,Vector2(550,360),false)
 	var outside_ok: bool = game.game_menu==game.GameMenu.CLOSED and game.sim.balls[0].pos==white_at and game.stroke_left==0.0
@@ -85,6 +97,6 @@ func _test() -> void:
 	await process_frame
 	await process_frame
 	var leave_ok: bool = current_scene!=null and current_scene.scene_file_path=="res://scenes/main_menu.tscn" and not current_scene.opened
-	var checks := [home_ok,initial_ok,cancel_ok,moving_ok,drawer_ok,dismiss_ok,wide_ok,game_ok,drop_ok,pause_ok,dropdown_capture,outside_ok,confirm_ok,confirm_capture,cancelled_touch_ok,resume_ok,back_ok,leave_ok]
+	var checks := [home_ok,initial_ok,cancel_ok,moving_ok,drawer_ok,dismiss_ok,wide_ok,game_ok,drop_ok,pause_ok,dropdown_capture,native_ok,outside_ok,confirm_ok,confirm_capture,cancelled_touch_ok,resume_ok,back_ok,leave_ok]
 	print("Menu checks: ",checks)
 	quit(1 if checks.has(false) else 0)

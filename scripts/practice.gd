@@ -249,6 +249,9 @@ func _ready() -> void:
 	_layout()
 	if match_mode:
 		referee.reset_frame(0)
+	# Initialise native mesh transforms before the first render, even
+	# when the newly launched game is paused before its first process tick.
+	_sync_spheres()
 
 func _layout() -> void:
 	var viewport_size := get_viewport_rect().size
@@ -277,9 +280,7 @@ func _process(delta: float) -> void:
 	# in-flight shot, the shot clock and the referee's notification timer.
 	if match_mode and (game_menu!=GameMenu.CLOSED or leaving_match):
 		if dirty:
-			modal_layer.queue_redraw()
-			queue_redraw()
-			dirty = false
+			_redraw_match()
 		return
 	if match_mode:
 		_tick_match(delta)
@@ -362,14 +363,17 @@ func _process(delta: float) -> void:
 		_update_match_indicators(delta)
 		_update_match_feedback(delta)
 	if dirty or show_diagnostics:
-		_sync_spheres()
-		guide_layer.queue_redraw()
-		cue_layer.queue_redraw()
-		hand_layer.queue_redraw()
-		spin_layer.queue_redraw()
-		modal_layer.queue_redraw()
-		queue_redraw()
-		dirty = false
+		_redraw_match()
+
+func _redraw_match() -> void:
+	_sync_spheres()
+	guide_layer.queue_redraw()
+	cue_layer.queue_redraw()
+	hand_layer.queue_redraw()
+	spin_layer.queue_redraw()
+	modal_layer.queue_redraw()
+	queue_redraw()
+	dirty = false
 
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST and is_inside_tree() and get_tree().current_scene==self:
