@@ -99,11 +99,7 @@ const Match = preload("res://scripts/international_match.gd")
 var referee := Match.new()
 var pending_respots: Array[int] = []
 var last_clock_second := -1
-const TAKE_BREAK := Rect2(380,64,250,36)
-const GIVE_BREAK := Rect2(650,64,250,36)
 const NEXT_FRAME := Rect2(500,64,280,36)
-const CALL_RED := Rect2(475,64,150,36)
-const CALL_YELLOW := Rect2(655,64,150,36)
 var palette_yellow := false
 var selected_number := -1
 var palette_sprites: Array[Sprite2D] = []
@@ -1009,38 +1005,15 @@ func _respot_match_objects() -> void:
 	dirty = true
 
 func _match_can_shoot() -> bool:
-	if not pending_respots.is_empty():
-		return false
-	if referee.breaking or referee.groups[referee.player]!=Match.OPEN or referee.nomination!=Match.OPEN:
-		return true
-	for i in range(1,sim.balls.size()):
-		var ball = sim.balls[i]
-		if ball.active and ball.pos.distance_to(sim.balls[0].pos)<=ball.radius+Physics.WHITE_RADIUS+0.15:
-			referee.message = "Touching ball • nominate a colour"
-			dirty = true
-			return false
-	return true
+	return pending_respots.is_empty()
 
 func _match_tap(p: Vector2) -> bool:
-	if referee.phase==Match.Phase.BREAK_CHOICE:
-		if TAKE_BREAK.has_point(p) or GIVE_BREAK.has_point(p):
-			referee.choose_break(TAKE_BREAK.has_point(p))
-			_reset()
-		return true
 	if referee.phase==Match.Phase.FRAME_OVER:
 		if NEXT_FRAME.has_point(p):
 			referee.reset_frame(1-referee.breaker)
 			_reset()
 		return true
-	if referee.phase!=Match.Phase.AIM:
-		return true
-	if not referee.breaking and referee.groups[referee.player]==Match.OPEN:
-		if CALL_RED.has_point(p) or CALL_YELLOW.has_point(p):
-			var chosen := Physics.Kind.RED if CALL_RED.has_point(p) else Physics.Kind.YELLOW
-			referee.nomination = Match.OPEN if referee.nomination==chosen else chosen
-			dirty = true
-			return true
-	return false
+	return referee.phase!=Match.Phase.AIM
 
 func _match_button(rect: Rect2, caption: String, selected: bool=false) -> void:
 	_panel(rect,Color("#304e63") if selected else Color("#172632"),8,Color("#92a8b7") if selected else Color("#455866"))
@@ -1065,11 +1038,5 @@ func _draw_match_hud() -> void:
 	_center_label(Vector2(640,31),str(ceili(referee.clock)) if referee.phase==Match.Phase.AIM else "—",28,clock_colour)
 	_center_label(Vector2(640,46),"SHOT CLOCK",10,MUTED)
 	_center_label(Vector2(640,674),referee.message,18)
-	if referee.phase==Match.Phase.BREAK_CHOICE:
-		_match_button(TAKE_BREAK,"P%d: TAKE BREAK" % (referee.choice_player+1))
-		_match_button(GIVE_BREAK,"GIVE BREAK BACK")
-	elif referee.phase==Match.Phase.FRAME_OVER:
+	if referee.phase==Match.Phase.FRAME_OVER:
 		_match_button(NEXT_FRAME,"PLAYER %d WINS • NEXT FRAME" % (referee.winner+1))
-	elif referee.phase==Match.Phase.AIM and not referee.breaking and referee.groups[referee.player]==Match.OPEN:
-		_match_button(CALL_RED,"CALL RED",referee.nomination==Physics.Kind.RED)
-		_match_button(CALL_YELLOW,"CALL YELLOW",referee.nomination==Physics.Kind.YELLOW)

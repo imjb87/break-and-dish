@@ -2,7 +2,7 @@ extends RefCounted
 const Physics = preload("res://scripts/pool_physics.gd")
 const SHOT_SECONDS := 45.0
 const OPEN := -1
-enum Phase { AIM, SHOT, RECOVERY, BREAK_CHOICE, FRAME_OVER }
+enum Phase { AIM, SHOT, RECOVERY, FRAME_OVER }
 
 var phase := Phase.AIM
 var player := 0
@@ -13,10 +13,7 @@ var breaking := true
 var clock := SHOT_SECONDS
 var message := "Player 1 to break"
 var winner := -1
-var nomination := OPEN
 var target := OPEN
-var shot_nomination := OPEN
-var choice_player := 0
 var placement := 0 # 0 normal, 1 anywhere, 2 baulk
 var touching_on := false
 
@@ -35,7 +32,6 @@ func reset_frame(next_breaker: int) -> void:
 func ready(reason: String) -> void:
 	phase = Phase.AIM
 	clock = SHOT_SECONDS
-	nomination = OPEN
 	message = reason
 
 func tick(delta: float) -> bool:
@@ -53,53 +49,25 @@ func colour_left(sim, group: int) -> int:
 
 func begin_shot(sim) -> void:
 	phase = Phase.SHOT
-	shot_nomination = nomination
 	target = groups[player]
 	if target!=OPEN and colour_left(sim,target)==0:
 		target = Physics.Kind.BLACK
 	touching_on = false
 	for i in sim.touching:
 		var kind: int = sim.balls[i].kind
-		if kind==target or (target==OPEN and kind==shot_nomination):
+		if kind==target or (target==OPEN and (kind==Physics.Kind.RED or kind==Physics.Kind.YELLOW)):
 			touching_on = true
 	placement = 0
 
-func break_points(sim) -> int:
-	var scored: Dictionary = {}
-	for number in sim.shot_pot_numbers:
-		if number!=0:
-			scored[number] = true
-	for number in sim.break_crossed:
-		if number!=0 and not sim.escaped_numbers.has(number):
-			scored[number] = true
-	return scored.size()
-
-func illegal_break(reason: String) -> void:
-	choice_player = opponent()
-	phase = Phase.BREAK_CHOICE
-	message = reason
-	clock = 0.0
-
-func choose_break(take: bool) -> void:
-	var chosen := choice_player if take else 1-choice_player
-	# A failed break does not change the alternating match schedule.
-	player = chosen
-	groups = [OPEN, OPEN]
-	breaking = true
-	placement = 2
-	ready("Player %d to re-break" % (player+1))
-
-func foul(reason: String, baulk: bool=false) -> void:
+func foul(reason: String) -> void:
 	player = opponent()
-	placement = 2 if baulk else 1
+	placement = 1
+	breaking = false
 	phase = Phase.RECOVERY
 	message = reason
 
 func timeout() -> void:
-	if breaking:
-		illegal_break("Time foul • re-rack")
-	else:
-		foul("Time foul • ball in hand")
+	foul("Time foul • ball in hand")
 
 func finish(won: bool, reason: String) -> void:
 	winner = player if won else opponent()
@@ -130,23 +98,12 @@ func resolve(sim) -> Array[int]:
 	var scratch: bool = sim.potted.has(Physics.Kind.WHITE)
 	var reds: bool = sim.potted.has(Physics.Kind.RED)
 	var yellows: bool = sim.potted.has(Physics.Kind.YELLOW)
-	if breaking:
-		if break_points(sim)<3:
-			illegal_break("Illegal break • %d/3 points" % break_points(sim))
-			return []
-		breaking = false
-		if black and not respots.has(8):
-			respots.append(8)
-		if not sim.escaped.is_empty():
-			foul("Ball off table • ball in hand")
-		elif scratch:
-			foul("In-off on break • baulk",true)
-		elif reds or yellows:
-			ready("Open table • Player %d continues" % (player+1))
-		else:
-			player = opponent()
-			ready("Open table • Player %d" % (player+1))
-		return respots
+	# No minimum break points or re-racks. Ordinary shot rules apply.
+	# Keep the black on the table if it happens to fall on the opening shot.
+	var was_break := breaking
+	breaking = false
+	if was_break and black and not respots.has(8):
+		respots.append(8)
 	var contact_kind := OPEN
 	var contact_number := -1
 	if sim.first_contact>0:
@@ -164,7 +121,7 @@ func resolve(sim) -> Array[int]:
 		reason = "No legal first contact"
 	elif not reds and not yellows and not black and not _rail_legal(sim,contact_number):
 		reason = "No cushion or pot"
-	if black:
+	if black and not was_break:
 		if target!=Physics.Kind.BLACK or not reason.is_empty():
 			finish(false,"Illegal eight-ball • loss of frame")
 		else:
@@ -174,16 +131,13 @@ func resolve(sim) -> Array[int]:
 		foul(reason+" • ball in hand")
 		return respots
 	if target==OPEN:
+		# potted is appended when each ball commits to the pocket, in order.
+		# Do not use the first object-ball contact to infer colour.
 		var chosen := OPEN
-		if shot_nomination!=OPEN:
-			if (contact_kind==shot_nomination or touching_on) and sim.potted.has(shot_nomination):
-				chosen = shot_nomination
-		elif reds and yellows:
-			chosen = contact_kind
-		elif reds:
-			chosen = Physics.Kind.RED
-		elif yellows:
-			chosen = Physics.Kind.YELLOW
+		for kind in sim.potted:
+			if kind==Physics.Kind.RED or kind==Physics.Kind.YELLOW:
+				chosen = kind
+				break
 		if chosen==Physics.Kind.RED or chosen==Physics.Kind.YELLOW:
 			groups[player] = chosen
 			groups[opponent()] = Physics.Kind.YELLOW if chosen==Physics.Kind.RED else Physics.Kind.RED

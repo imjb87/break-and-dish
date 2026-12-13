@@ -137,7 +137,6 @@ var pockets := PackedVector2Array([
 var rails: Array[PackedVector2Array] = []
 var accumulator := 0.0
 var first_contact := -1
-var break_crossed: Dictionary = {}
 var shot_pot_numbers: Array[int] = []
 var escaped_numbers: Array[int] = []
 var rail_contacts: Dictionary = {}
@@ -275,7 +274,6 @@ func _clear_shot() -> void:
 	first_contact = -1
 	potted.clear()
 	escaped.clear()
-	break_crossed.clear()
 	shot_pot_numbers.clear()
 	escaped_numbers.clear()
 	rail_contacts.clear()
@@ -440,8 +438,6 @@ func _step() -> void:
 		_integrate(STEP)
 	for i in range(balls.size()):
 		balls[i].previous_pos = start_positions[i]
-		if i>0 and balls[i].pos.x+balls[i].radius<=CENTRE.x:
-			break_crossed[balls[i].number] = true
 
 func _integrate(dt: float) -> void:
 	shot_time += dt
