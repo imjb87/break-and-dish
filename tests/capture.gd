@@ -1,5 +1,6 @@
 extends SceneTree
 const Physics = preload("res://scripts/pool_physics.gd")
+const Match = preload("res://scripts/international_match.gd")
 
 func _initialize() -> void:
 	call_deferred("_capture")
