@@ -40,6 +40,51 @@ func _test() -> void:
 	await process_frame
 	var game = current_scene
 	var game_ok: bool = game!=null and game.scene_file_path=="res://scenes/practice.tscn" and game.match_mode and game.referee.player==0 and game.referee.breaking and game.referee.clock>40.0
-	var ok := home_ok and initial_ok and cancel_ok and moving_ok and drawer_ok and dismiss_ok and wide_ok and game_ok
-	print("Menu checks: ",[home_ok,initial_ok,cancel_ok,moving_ok,drawer_ok,dismiss_ok,wide_ok,game_ok])
-	quit(0 if ok else 1)
+	if not game_ok:
+		push_error("Could not launch game from menu")
+		quit(1)
+		return
+	var game_clock: float = game.referee.clock
+	var white_at: Vector2 = game.sim.balls[0].pos
+	game.spin = Vector2(0.2,-0.3)
+	game._begin(0,game._match_menu_button().get_center())
+	game._end(0,game._match_menu_button().get_center(),false)
+	var drop_ok: bool = game.game_menu==game.GameMenu.DROPDOWN and game._match_layout_clear()
+	game._process(1.0)
+	var pause_ok: bool = game.referee.clock==game_clock and game.sim.balls[0].pos==white_at
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var dropdown_capture: bool = root.get_texture().get_image().save_png("user://menu_game_dropdown.png")==OK
+	game._begin(0,Vector2(550,360))
+	game._end(0,Vector2(550,360),false)
+	var outside_ok: bool = game.game_menu==game.GameMenu.CLOSED and game.sim.balls[0].pos==white_at and game.stroke_left==0.0
+	game._begin(0,game._match_menu_button().get_center())
+	game._end(0,game._match_menu_button().get_center(),false)
+	game._begin(0,game._leave_dropdown().get_center())
+	game._end(0,game._leave_dropdown().get_center(),false)
+	var confirm_ok: bool = game.game_menu==game.GameMenu.CONFIRM
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var confirm_capture: bool = root.get_texture().get_image().save_png("user://menu_game_leave.png")==OK
+	game._begin(0,game.LEAVE_CONFIRM.get_center())
+	game._end(0,game.LEAVE_CONFIRM.get_center(),true)
+	var cancelled_touch_ok: bool = game.game_menu==game.GameMenu.CONFIRM and not game.leaving_match
+	game._begin(0,game.LEAVE_CANCEL.get_center())
+	game._end(0,game.LEAVE_CANCEL.get_center(),false)
+	var resume_ok: bool = game.game_menu==game.GameMenu.CLOSED and game.referee.clock==game_clock and game.sim.balls[0].pos==white_at and game.spin==Vector2(0.2,-0.3)
+	game._process(0.25)
+	resume_ok = resume_ok and game.referee.clock<game_clock
+	# Android back uses the identical confirmation and cannot skip it.
+	game._match_back()
+	var back_ok: bool = game.game_menu==game.GameMenu.CONFIRM and not game.leaving_match
+	game._match_back()
+	back_ok = back_ok and game.game_menu==game.GameMenu.CLOSED
+	game._match_back()
+	game._begin(0,game.LEAVE_CONFIRM.get_center())
+	game._end(0,game.LEAVE_CONFIRM.get_center(),false)
+	await process_frame
+	await process_frame
+	var leave_ok: bool = current_scene!=null and current_scene.scene_file_path=="res://scenes/main_menu.tscn" and not current_scene.opened
+	var checks := [home_ok,initial_ok,cancel_ok,moving_ok,drawer_ok,dismiss_ok,wide_ok,game_ok,drop_ok,pause_ok,dropdown_capture,outside_ok,confirm_ok,confirm_capture,cancelled_touch_ok,resume_ok,back_ok,leave_ok]
+	print("Menu checks: ",checks)
+	quit(1 if checks.has(false) else 0)

@@ -20,6 +20,10 @@ const MATCH_AVATAR_LEFT := Rect2(506,-29,70,70)
 const MATCH_AVATAR_RIGHT := Rect2(704,-29,70,70)
 const FRAME_MODAL := Rect2(374,208,532,304)
 const NEXT_FRAME := Rect2(485,424,310,60)
+const LEAVE_MODAL := Rect2(354,219,572,282)
+const LEAVE_CANCEL := Rect2(390,406,238,60)
+const LEAVE_CONFIRM := Rect2(652,406,238,60)
+enum GameMenu { CLOSED, DROPDOWN, CONFIRM }
 const AVATAR_ONE = preload("res://assets/player_one.svg")
 const AVATAR_TWO = preload("res://assets/player_two.svg")
 const MATCH_SCOREBOARD := Rect2(190,-34,900,80)
@@ -135,6 +139,10 @@ var spin_layer: Node2D
 var modal_layer: Node2D
 var modal_progress := 0.0
 var replay_pressed := false
+var game_menu := GameMenu.CLOSED
+var menu_pressed := ""
+var menu_hover := false
+var leaving_match := false
 var seen_foul := 0
 var notice_left := 0.0
 var notice_text := ""
@@ -236,7 +244,7 @@ func _ready() -> void:
 	modal_layer = Node2D.new()
 	modal_layer.z_index = 10
 	add_child(modal_layer)
-	modal_layer.draw.connect(_draw_frame_modal)
+	modal_layer.draw.connect(_draw_match_overlays)
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 	if match_mode:
@@ -265,6 +273,14 @@ func _layout() -> void:
 	dirty = true
 
 func _process(delta: float) -> void:
+	# Local pass-and-play is paused while the menu is open, including an
+	# in-flight shot, the shot clock and the referee's notification timer.
+	if match_mode and (game_menu!=GameMenu.CLOSED or leaving_match):
+		if dirty:
+			modal_layer.queue_redraw()
+			queue_redraw()
+			dirty = false
+		return
 	if match_mode:
 		_tick_match(delta)
 	var target_slide := 1.0 if sim.moving() or not sim.balls[0].active or _white_pickup_visible() else 0.0
@@ -357,11 +373,82 @@ func _process(delta: float) -> void:
 
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST and is_inside_tree() and get_tree().current_scene==self:
-		if spin_open:
-			spin_open = false
-			dirty = true
-		else:
-			get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+		_match_back()
+
+func _match_back() -> void:
+	if leaving_match:
+		return
+	if spin_open:
+		spin_open = false
+		pointer = -2
+		gesture = ""
+		dirty = true
+		return
+	if game_menu!=GameMenu.CLOSED:
+		_set_game_menu(GameMenu.CLOSED)
+	elif match_mode:
+		# Android Back and Escape never abandon an unfinished frame.
+		_set_game_menu(GameMenu.CONFIRM)
+	else:
+		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+
+func _set_game_menu(state: GameMenu) -> void:
+	# Cancel only the current finger gesture. Keep committed strokes,
+	# spin selection, ball positions, scores and the clock intact.
+	if gesture=="power" and stroke_left<=0.0:
+		power = 0.0
+	pointer = -2
+	gesture = ""
+	replay_pressed = false
+	menu_pressed = ""
+	menu_hover = false
+	game_menu = state
+	dirty = true
+
+func _leave_match() -> void:
+	if leaving_match:
+		return
+	leaving_match = true
+	var error := get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+	if error!=OK:
+		leaving_match = false
+		push_error("Could not return to main menu: %s" % error)
+
+func _match_menu_button() -> Rect2:
+	var edge := (1280.0-screen_size.x)*0.5
+	var centre_x := (edge+CABINET_BOUNDS.position.x)*0.5
+	return Rect2(centre_x-29.0,15.0,58.0,58.0)
+
+func _leave_dropdown() -> Rect2:
+	var screen_left := (1280.0-screen_size.x)*0.5
+	var button := _match_menu_button()
+	var width := 132.0
+	var x := clampf(button.get_center().x-width*0.5,screen_left+8.0,CABINET_BOUNDS.position.x-8.0-width)
+	return Rect2(x,button.end.y+8.0,width,54.0)
+
+func _menu_action_at(p: Vector2) -> String:
+	if game_menu==GameMenu.CONFIRM:
+		if LEAVE_CANCEL.has_point(p):
+			return "cancel"
+		if LEAVE_CONFIRM.has_point(p):
+			return "confirm"
+		return ""
+	if _match_menu_button().has_point(p):
+		return "toggle"
+	if game_menu==GameMenu.DROPDOWN:
+		return "leave" if _leave_dropdown().has_point(p) else "dismiss"
+	return ""
+
+func _finish_menu_action(action: String) -> void:
+	match action:
+		"toggle":
+			_set_game_menu(GameMenu.DROPDOWN if game_menu==GameMenu.CLOSED else GameMenu.CLOSED)
+		"leave":
+			_set_game_menu(GameMenu.CONFIRM)
+		"cancel","dismiss":
+			_set_game_menu(GameMenu.CLOSED)
+		"confirm":
+			_leave_match()
 
 func _input(event: InputEvent) -> void:
 	dirty = true
@@ -380,6 +467,11 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion:
 		_drag(-1,to_local(event.position))
 	elif event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode==KEY_ESCAPE and match_mode:
+			_match_back()
+			return
+		if game_menu!=GameMenu.CLOSED or leaving_match:
+			return
 		if event.keycode == KEY_R and not match_mode:
 			_reset()
 		elif event.keycode == KEY_F3:
@@ -409,7 +501,15 @@ func _reset_rect() -> Rect2:
 	return Rect2(1296.0+side_right_delta-30.0,85,60,50) if editor_mode else RESET_RECT
 
 func _begin(id: int,p: Vector2) -> void:
-	if pointer != -2:
+	if pointer != -2 or leaving_match:
+		return
+	if match_mode and (game_menu!=GameMenu.CLOSED or (not spin_open and spin_tween<=0.0 and referee.phase!=Match.Phase.FRAME_OVER and _match_menu_button().has_point(p))):
+		# All touches are captured by the open menu; none reach the cue.
+		pointer = id
+		gesture = "match_menu"
+		menu_pressed = _menu_action_at(p)
+		menu_hover = not menu_pressed.is_empty()
+		dirty = true
 		return
 	if match_mode and referee.phase==Match.Phase.FRAME_OVER:
 		if modal_progress>=0.95 and NEXT_FRAME.has_point(p):
@@ -492,6 +592,10 @@ func _begin(id: int,p: Vector2) -> void:
 func _drag(id: int,p: Vector2) -> void:
 	if pointer != id:
 		return
+	if gesture=="match_menu":
+		menu_hover = not menu_pressed.is_empty() and _menu_action_at(p)==menu_pressed
+		dirty = true
+		return
 	if gesture=="replay":
 		replay_pressed = NEXT_FRAME.has_point(p)
 		dirty = true
@@ -531,6 +635,15 @@ func _drag(id: int,p: Vector2) -> void:
 
 func _end(id: int,p: Vector2,cancelled: bool) -> void:
 	if pointer != id:
+		return
+	if gesture=="match_menu":
+		var action := menu_pressed if not cancelled and _menu_action_at(p)==menu_pressed else ""
+		pointer = -2
+		gesture = ""
+		menu_pressed = ""
+		menu_hover = false
+		_finish_menu_action(action)
+		dirty = true
 		return
 	if gesture=="replay":
 		var replay := not cancelled and NEXT_FRAME.has_point(p) and referee.phase==Match.Phase.FRAME_OVER
@@ -601,6 +714,10 @@ func _set_spin(p: Vector2) -> void:
 		spin = (offset/SPIN_RADIUS).limit_length(0.87)
 
 func _reset() -> void:
+	game_menu = GameMenu.CLOSED
+	menu_pressed = ""
+	menu_hover = false
+	leaving_match = false
 	modal_progress = 0.0
 	replay_pressed = false
 	notice_text = ""
@@ -1071,7 +1188,9 @@ func _hud() -> void:
 		_label(Vector2(804,21),"PRACTICE",14)
 		_center_label(Vector2(612,22),"BREAK & DISH",14,Color("#f5e4ba"))
 		_center_label(Vector2(612,40),"FREE PLAY",11,Color("#b8c9dc"))
-	if not match_mode:
+	if match_mode:
+		_draw_match_menu_button()
+	else:
 		var menu := _menu_rect()
 		_panel(menu,Color("#2588c7") if editor_mode else Color("#263e55"),10,Color("#b1b8c7"))
 		for i in range(3):
@@ -1447,6 +1566,48 @@ func _modal_text(at: Vector2, value: String, size: int, tint: Color, alpha: floa
 	var width := face.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x
 	modal_layer.draw_string(face,at-Vector2(width*0.5,0),value,HORIZONTAL_ALIGNMENT_LEFT,-1,size,Color(tint,alpha))
 
+func _draw_match_menu_button() -> void:
+	var rect := _match_menu_button()
+	var selected := game_menu==GameMenu.DROPDOWN or (menu_pressed=="toggle" and menu_hover)
+	_panel(Rect2(rect.position+Vector2(0,2),rect.size),Color("#090f16"),12)
+	_panel(rect,Color("#243c42") if selected else Color("#192832"),12,HUD_ACCENT if selected else Color("#455864"))
+	var centre := rect.get_center()
+	var tint := HUD_ACCENT if selected else HUD_PRIMARY
+	for i in range(3):
+		var y := centre.y-10.0+i*10.0
+		draw_line(Vector2(centre.x-13,y),Vector2(centre.x+13,y),tint,3.2,true)
+		draw_circle(Vector2(centre.x-13,y),1.6,tint,true,-1,true)
+		draw_circle(Vector2(centre.x+13,y),1.6,tint,true,-1,true)
+
+func _draw_match_overlays() -> void:
+	_draw_frame_modal()
+	if not match_mode:
+		return
+	if game_menu==GameMenu.DROPDOWN:
+		var rect := _leave_dropdown()
+		_modal_box(Rect2(rect.position+Vector2(0,4),rect.size),Color("#050b11"),10,0.65)
+		_modal_box(rect,Color("#34464d"),10,1.0)
+		_modal_box(rect.grow(-1),Color("#243943") if menu_pressed=="leave" and menu_hover else Color("#14232e"),9,1.0)
+		# Exit glyph with a clear textual action, matching the HUD's palette.
+		var at := rect.position+Vector2(23,27)
+		modal_layer.draw_polyline(PackedVector2Array([at+Vector2(1,-10),at+Vector2(-9,-10),at+Vector2(-9,10),at+Vector2(1,10)]),HUD_SECONDARY,2.0,true)
+		modal_layer.draw_line(at+Vector2(-2,0),at+Vector2(10,0),HUD_URGENT,2.2,true)
+		modal_layer.draw_polyline(PackedVector2Array([at+Vector2(5,-5),at+Vector2(10,0),at+Vector2(5,5)]),HUD_URGENT,2.2,true)
+		_modal_text(rect.get_center()+Vector2(15,7),"Leave",20,HUD_PRIMARY,1.0)
+	elif game_menu==GameMenu.CONFIRM:
+		var screen := Rect2((Vector2(1280,720)-screen_size)*0.5,screen_size)
+		modal_layer.draw_rect(screen,Color(0.01,0.025,0.04,0.72))
+		_modal_box(Rect2(LEAVE_MODAL.position+Vector2(0,7),LEAVE_MODAL.size),Color("#050b11"),18,0.78)
+		_modal_box(LEAVE_MODAL,Color("#344650"),18,1.0)
+		_modal_box(LEAVE_MODAL.grow(-1),Color("#111e28"),17,1.0)
+		_modal_text(Vector2(640,280),"Leave game?",36,HUD_PRIMARY,1.0)
+		_modal_text(Vector2(640,329),"Are you sure you want to leave?",24,HUD_PRIMARY,1.0,false)
+		_modal_text(Vector2(640,365),"Your current game will be lost.",20,HUD_SECONDARY,1.0,false)
+		_modal_box(LEAVE_CANCEL,Color("#1f6c59") if menu_pressed=="cancel" and menu_hover else Color("#42c79b"),11,1.0)
+		_modal_text(LEAVE_CANCEL.get_center()+Vector2(0,8),"Cancel",23,Color("#071e19"),1.0)
+		_modal_box(LEAVE_CONFIRM,Color("#793c42") if menu_pressed=="confirm" and menu_hover else Color("#553039"),11,1.0)
+		_modal_text(LEAVE_CONFIRM.get_center()+Vector2(0,8),"Leave",23,HUD_PRIMARY,1.0)
+
 func _draw_frame_modal() -> void:
 	if not match_mode or referee.phase!=Match.Phase.FRAME_OVER or modal_progress<=0.0:
 		return
@@ -1468,7 +1629,7 @@ func _match_layout_clear() -> bool:
 	var power_bounds := Rect2(-34+side_left_delta,174,52,402)
 	var aim_bounds := Rect2(1260+side_right_delta,151,72,440)
 	var screen := Rect2((Vector2(1280,720)-screen_size)*0.5,screen_size)
-	for rect in [MATCH_SCOREBOARD,MATCH_PLAYER_LEFT,MATCH_PLAYER_RIGHT,MATCH_TIMER,MATCH_AVATAR_LEFT.grow(AVATAR_RING_PADDING),MATCH_AVATAR_RIGHT.grow(AVATAR_RING_PADDING),MATCH_RETURN,spin_bounds,power_bounds,aim_bounds]:
+	for rect in [MATCH_SCOREBOARD,MATCH_PLAYER_LEFT,MATCH_PLAYER_RIGHT,MATCH_TIMER,MATCH_AVATAR_LEFT.grow(AVATAR_RING_PADDING),MATCH_AVATAR_RIGHT.grow(AVATAR_RING_PADDING),MATCH_RETURN,spin_bounds,power_bounds,aim_bounds,_match_menu_button(),_leave_dropdown()]:
 		if bounds.intersects(rect) or not screen.encloses(rect):
 			return false
 	return true
