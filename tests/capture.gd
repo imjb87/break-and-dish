@@ -197,9 +197,11 @@ func _capture() -> void:
 	scene.break_placement = false
 	scene.angle = 0.0
 	scene.trace_angle = INF
-	# Advance the deterministic slide-out/slide-in transition explicitly.
+	# Isolate the new banner from any preceding screenshot's transient state.
+	scene.notice_display_text = ""
+	scene.notice_display_kind = ""
+	scene.notice_slide = 0.0
 	scene._update_match_feedback(0.01)
-	scene._update_match_feedback(0.23)
 	scene._update_match_feedback(0.08)
 	var entering_ok: bool = scene.notice_display_kind=="foul" and scene.notice_slide>0.0 and scene.notice_slide<1.0
 	var entering_x: float = scene._notice_rect(scene.notice_display_text,22).position.x
