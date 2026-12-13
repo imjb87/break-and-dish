@@ -34,6 +34,7 @@ func _initialize() -> void:
 	sim.potted = [Physics.Kind.YELLOW]
 	m.resolve(sim)
 	check(m.groups==[Physics.Kind.YELLOW,Physics.Kind.RED] and m.player==0,"First subsequent legal pot assigns colours")
+	check(m.message=="Player 1 on yellows","Assignment explicitly confirms yellows")
 
 	fresh(sim,m)
 	m.begin_shot(sim)
@@ -88,6 +89,13 @@ func _initialize() -> void:
 	sim.potted = [Physics.Kind.RED]
 	m.resolve(sim)
 	check(m.groups[1]==Physics.Kind.RED and m.player==1,"Open table assignment after dry break")
+	check(m.message=="Player 2 on reds","Assignment explicitly confirms reds")
+	sim._clear_shot()
+	m.begin_shot(sim)
+	sim.first_contact = 1
+	sim.potted = [Physics.Kind.RED]
+	m.resolve(sim)
+	check(m.message.is_empty(),"Routine legal pot needs no popup")
 	sim._clear_shot()
 	m.begin_shot(sim)
 	sim.first_contact = 1
@@ -116,4 +124,22 @@ func _initialize() -> void:
 		if ball.kind==Physics.Kind.RED:
 			ball.active = false
 	check(not m.illegal_aim(sim,5,Vector2.RIGHT) and m.illegal_aim(sim,9,Vector2.RIGHT),"Black is legal only after clearing group")
+	check(m.turn_notice(sim)=="Player 1 on the black","Turn notice identifies black ball")
+	fresh(sim,m)
+	m.breaking = false
+	m.groups = [Physics.Kind.RED,Physics.Kind.YELLOW]
+	m.begin_shot(sim)
+	for ball in sim.balls:
+		if ball.kind==Physics.Kind.RED:
+			ball.active = false
+	sim.first_contact = 1
+	sim.potted = [Physics.Kind.RED]
+	m.resolve(sim)
+	check(m.message=="Player 1 on the black","Last colour announces black")
+	fresh(sim,m)
+	m.begin_shot(sim)
+	sim.first_contact = 1
+	sim.potted = [Physics.Kind.RED]
+	m.resolve(sim)
+	check(m.message=="Open table • Player 1 to play","Successful break explicitly leaves table open")
 	quit(1 if failures else 0)

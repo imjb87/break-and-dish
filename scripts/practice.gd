@@ -1355,7 +1355,7 @@ func _update_match_feedback(delta: float) -> void:
 		if not notice_is_foul or notice_left<=0.0:
 			notice_text = referee.message.replace("Player 1","Player One").replace("Player 2","Player Two")
 			notice_is_foul = false
-			notice_left = 2.2
+			notice_left = 2.8 if not notice_text.is_empty() else 0.0
 			dirty = true
 	if notice_left>0.0:
 		notice_left = maxf(0.0,notice_left-delta)
@@ -1371,8 +1371,8 @@ func _update_notice_animation(delta: float) -> void:
 		if notice_is_foul and notice_left>0.0:
 			desired = notice_text
 			kind = "foul"
-		elif ball_in_hand and referee.phase==Match.Phase.AIM:
-			desired = _player_name(referee.player)+" has the ball in hand"
+		elif ball_in_hand and not break_placement and referee.phase==Match.Phase.AIM:
+			desired = _player_name(referee.player)+" has ball in hand"
 			kind = "hand"
 		elif notice_left>0.0 and referee.phase!=Match.Phase.SHOT:
 			desired = notice_text
@@ -1448,6 +1448,8 @@ func _draw_frame_modal() -> void:
 	_modal_box(FRAME_MODAL,Color("#111e28"),18,t)
 	_modal_text(Vector2(640,263),"Frame Over",38,HUD_PRIMARY,t)
 	_modal_text(Vector2(640,300),_player_name(referee.winner)+" wins this frame!",23,HUD_SECONDARY,t)
+	if referee.message.begins_with("Illegal eight-ball"):
+		_modal_text(Vector2(640,330),"Illegal black ball",16,HUD_URGENT,t,false)
 	_modal_text(Vector2(640,382),"%d  –  %d" % [referee.scores[0],referee.scores[1]],54,HUD_PRIMARY,t)
 	_modal_box(NEXT_FRAME,Color("#209f78") if replay_pressed else Color("#42c79b"),12,t)
 	_modal_text(Vector2(640,461),"Play Again",25,Color("#071e19"),t)

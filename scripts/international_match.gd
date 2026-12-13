@@ -57,6 +57,16 @@ func ball_on(sim) -> int:
 		return Physics.Kind.BLACK
 	return group
 
+func group_name(group: int) -> String:
+	return "reds" if group==Physics.Kind.RED else "yellows"
+
+func turn_notice(sim) -> String:
+	if ball_on(sim)==Physics.Kind.BLACK:
+		return "Player %d on the black" % (player+1)
+	if groups[player]==OPEN:
+		return "Open table • Player %d to play" % (player+1)
+	return "Player %d to play" % (player+1)
+
 func kind_on(kind: int, on_kind: int) -> bool:
 	return kind==on_kind if on_kind!=OPEN else (kind==Physics.Kind.RED or kind==Physics.Kind.YELLOW)
 
@@ -167,7 +177,7 @@ func resolve(sim) -> Array[int]:
 	# Pots remain down; only a subsequent legal coloured pot assigns groups.
 	if was_break:
 		if reds or yellows:
-			ready("Open table • Player %d continues" % (player+1))
+			ready("Open table • Player %d to play" % (player+1))
 		else:
 			player = opponent()
 			ready("Open table • Player %d to play" % (player+1))
@@ -183,11 +193,15 @@ func resolve(sim) -> Array[int]:
 		if chosen==Physics.Kind.RED or chosen==Physics.Kind.YELLOW:
 			groups[player] = chosen
 			groups[opponent()] = Physics.Kind.YELLOW if chosen==Physics.Kind.RED else Physics.Kind.RED
-			ready("Player %d continues" % (player+1))
+			if ball_on(sim)==Physics.Kind.BLACK:
+				ready("Player %d on %s • black ball next" % [player+1,group_name(chosen)])
+			else:
+				ready("Player %d on %s" % [player+1,group_name(chosen)])
 			return respots
 	elif sim.potted.has(target):
-		ready("Player %d continues" % (player+1))
+		# Ordinary pots need no toast; only the transition to the black does.
+		ready("Player %d on the black" % (player+1) if ball_on(sim)==Physics.Kind.BLACK else "")
 		return respots
 	player = opponent()
-	ready("Player %d to play" % (player+1))
+	ready(turn_notice(sim))
 	return respots
