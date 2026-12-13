@@ -142,20 +142,20 @@ func setup(sim,grain: Texture2D,cue_length: float) -> void:
 	cue = _mesh(_cue_mesh(cue_length),cue_material)
 
 func _bed_mesh(pockets: PackedVector2Array) -> ArrayMesh:
-	# Single continuous tessellated bed. Dense only near the four corner
-	# arcs; no intersecting or coplanar annulus can produce a dotted seam.
-	var xs := PackedFloat32Array([0.0,112.0])
-	for i in range(113,179):
+	# One continuous bed with dense vertices around all six lips.
+	# No overlay geometry or intersecting annulus at the openings.
+	var xs := PackedFloat32Array([0.0])
+	for i in range(108,183):
 		xs.append(float(i))
-	xs.append(1102.0)
-	for i in range(1103,1169):
+	for i in range(609,672):
+		xs.append(float(i))
+	for i in range(1097,1173):
 		xs.append(float(i))
 	xs.append(1280.0)
-	var ys := PackedFloat32Array([0.0,84.0])
-	for i in range(85,151):
+	var ys := PackedFloat32Array([0.0])
+	for i in range(79,155):
 		ys.append(float(i))
-	ys.append(594.0)
-	for i in range(595,661):
+	for i in range(589,666):
 		ys.append(float(i))
 	ys.append(720.0)
 	var art := TABLE_ART.get_image()
@@ -166,8 +166,8 @@ func _bed_mesh(pockets: PackedVector2Array) -> ArrayMesh:
 		for x in xs:
 			var pos := Vector2(x,y)
 			var depth := 0.0
-			for i in [0,2,3,5]:
-				depth = maxf(depth,Physics.corner_throat_recess(pos,pockets[i]))
+			for pocket in pockets:
+				depth = maxf(depth,Physics.pocket_throat_recess(pos,pocket))
 			if depth>0.0:
 				var pixel := art.get_pixel(clampi(roundi(x*art.get_width()/1280.0),0,art.get_width()-1),clampi(roundi(y*art.get_height()/720.0),0,art.get_height()-1))
 				# Neutral metal/polymer remains at the original height.

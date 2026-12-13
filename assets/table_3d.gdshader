@@ -24,10 +24,13 @@ void fragment(){
 	// The artwork itself is the cloth mask. Neutral rubber/casting pixels
 	// never participate, even when the circular arc crosses their footprint.
 	vec2 corner_local=vec2(p.x<640.0?p.x-145.0:1135.0-p.x,p.y<372.0?p.y-117.0:627.0-p.y);
-	bool lip=corner_local.x>=0.0 && corner_local.y>=0.0 && corners<30.265492 && pigment>0.5;
-	if(bed_recess && lip){
-		float ramp=1.0-smoothstep(24.0,30.265492,corners);
-		c.rgb*=1.0-0.30*ramp;
+	float corner_lip=step(0.0,corner_local.x)*step(0.0,corner_local.y)*(1.0-smoothstep(24.0,36.0,corners));
+	float middle_inward=p.y<372.0?p.y-110.0:634.0-p.y;
+	float middle_lip=step(0.0,middle_inward)*(1.0-smoothstep(22.0,29.0,middles));
+	if(bed_recess){
+		// Cloth only, no transparent mask or separate decal. The shallow
+		// shadow follows the same smooth ramp as the tessellated bed.
+		c.rgb*=1.0-pigment*max(0.30*corner_lip,0.23*middle_lip);
 	}
 	float inside=step(141.0,p.x)*step(p.x,1139.0)*step(110.0,p.y)*step(p.y,634.0);
 	float fine=texture(grain,p/128.0).r-0.5;

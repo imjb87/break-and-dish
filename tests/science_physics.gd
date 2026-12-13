@@ -230,17 +230,20 @@ func _initialize() -> void:
 	var jaw_a: Vector2 = Physics.CORNER_LONG[-1]-corner_centre
 	var jaw_b: Vector2 = Physics.CORNER_SHORT[-1]-corner_centre
 	check(absf(jaw_a.dot(corner_inward)-Physics.CORNER_THROAT_JAW_DEPTH)<0.001 and absf(jaw_b.dot(corner_inward)-Physics.CORNER_THROAT_JAW_DEPTH)<0.001 and absf(absf(jaw_a.dot(corner_inward.orthogonal()))-Physics.CORNER_THROAT_HALF_WIDTH)<0.001,"corner jaw coordinates remain unchanged")
-	# Only the cloth-facing corner arc has a shallow recess. The
-	# middle apertures and the cabinet-facing corner sector stay flat.
+	# All six pockets have a cloth-facing lip; the cabinet-facing sector
+	# stays flat and the actual opening and jaw chord are unchanged.
 	for i in range(6):
 		var aperture_centre: Vector2 = sim.pockets[i]
 		var opening: float = Physics.pocket_opening(aperture_centre)
 		var inward: Vector2 = Physics._pocket_inward(aperture_centre)
 		check(absf(opening-(22.0 if i in [1,4] else 24.0))<0.001,"unchanged pocket aperture %d" % i)
-		check(Physics.pocket_support_depth(aperture_centre+inward*31.0,aperture_centre,Physics.RADIUS)<0.0001,"flat cloth beyond corner arc %d" % i)
+		var outer: float = Physics.MIDDLE_RECESS_RADIUS if i in [1,4] else Physics.CORNER_RECESS_RADIUS
+		check(Physics.pocket_support_depth(aperture_centre+inward*(outer+1.0),aperture_centre,Physics.RADIUS)<0.0001,"flat cloth beyond recess %d" % i)
+		check(Physics.pocket_support_depth(aperture_centre+inward*(outer-2.0),aperture_centre,Physics.RADIUS)>0.0,"extended recess %d" % i)
 		check(Physics.pocket_support_depth(aperture_centre-inward*(opening+1.0),aperture_centre,Physics.RADIUS)<0.0001,"no recess under moulding %d" % i)
 		var depth: float = Physics.pocket_support_depth(aperture_centre+inward*(opening+1.0),aperture_centre,Physics.RADIUS)
-		check(depth==0.0 if i in [1,4] else depth>1.0 and depth<=Physics.CORNER_THROAT_RECESS,"cloth-only recess %d" % i)
+		var max_depth: float = Physics.MIDDLE_THROAT_RECESS if i in [1,4] else Physics.CORNER_THROAT_RECESS
+		check(depth>1.0 and depth<=max_depth,"cloth-only recess %d" % i)
 	# Reproduce the low-speed approach at every real throat, rather than
 	# starting the drop already inside the well. Both ball sizes must
 	# stay supported while their centres are outside the aperture.
