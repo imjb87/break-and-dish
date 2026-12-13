@@ -18,7 +18,9 @@ const MATCH_AIM_TEXTURE = preload("res://assets/match_aim.svg")
 const HUD_PRIMARY := Color("#f4f6f7")
 const HUD_SECONDARY := Color("#a4b0b9")
 const HUD_MUTED := Color("#75838d")
-const HUD_ACCENT := Color("#87d7da")
+const HUD_ACCENT := Color("#8adadd")
+const HUD_ACTIVE_TEXTURE = preload("res://assets/match_active.svg")
+const HUD_SOCKET_TEXTURE = preload("res://assets/match_socket.svg")
 const HUD_URGENT := Color("#ff7774")
 const POWER_SHIFT := -68.0
 const AIM_SHIFT := 68.0
@@ -69,6 +71,8 @@ var break_placement := true
 var ball_in_hand := false
 var hand_hint_consumed := false
 var white_drag_offset := Vector2.ZERO
+# Generous finger target; only active during legal white-ball placement.
+const WHITE_PICKUP_RADIUS := 48.0
 const RETURN_SPEED := 0.62
 const RETURN_DELAY := 0.70
 var spin := Vector2.ZERO
@@ -141,7 +145,7 @@ func _ready() -> void:
 	score_font = FontVariation.new()
 	score_font.base_font = font
 	score_font.variation_transform = Transform2D(Vector2(0.96,0),Vector2(0,1),Vector2.ZERO)
-	score_font.variation_embolden = 0.45
+	score_font.variation_embolden = 0.48
 	_make_cloth_grain()
 	_make_cue_shadow()
 	background_layer = Node2D.new()
@@ -409,7 +413,7 @@ func _begin(id: int,p: Vector2) -> void:
 	travelled = 0.0
 	if placing and AIM_RECT.has_point(p):
 		gesture = "place"
-	elif (break_placement or ball_in_hand) and p.distance_to(sim.balls[0].pos)<=Physics.WHITE_RADIUS+14.0:
+	elif (break_placement or ball_in_hand) and p.distance_squared_to(sim.balls[0].pos)<=WHITE_PICKUP_RADIUS*WHITE_PICKUP_RADIUS:
 		gesture = "white_drag"
 		white_drag_offset = sim.balls[0].pos-p
 	elif Rect2(POWER_RECT.position+Vector2(side_left_delta,0),POWER_RECT.size).has_point(p) and not placing:
@@ -1073,6 +1077,7 @@ func _broadcast_text(at: Vector2, value: String, size: int, tint: Color=TEXT, al
 		x -= width*0.5
 	elif alignment==HORIZONTAL_ALIGNMENT_RIGHT:
 		x -= width
+	draw_string(face,Vector2(x,at.y+1.0),value,HORIZONTAL_ALIGNMENT_LEFT,-1,size,Color(0.015,0.025,0.035,0.6))
 	draw_string(face,Vector2(x,at.y),value,HORIZONTAL_ALIGNMENT_LEFT,-1,size,tint)
 
 func _group_tint(group: int) -> Color:
@@ -1115,14 +1120,14 @@ func _draw_match_hud() -> void:
 		var outer_align := HORIZONTAL_ALIGNMENT_LEFT if left else HORIZONTAL_ALIGNMENT_RIGHT
 		var wing_x := 126.0 if left else 782.0
 		if active:
-			# Broad, quiet illumination and a single narrow accent, never a
-			# glowing frame. The ball colour is the only saturated accent.
-			draw_rect(Rect2(wing_x,35,372,2),accent.darkened(0.28))
-			draw_rect(Rect2(wing_x,35,372,1),accent)
+			draw_texture_rect(HUD_ACTIVE_TEXTURE,Rect2(wing_x,-23,372,60),false,accent)
+			draw_rect(Rect2(wing_x+8,35,356,2),accent.darkened(0.25))
+			draw_rect(Rect2(wing_x+8,35,356,1),accent)
 			var direction := 1.0 if left else -1.0
-			var arrow_x := outer_x if left else outer_x
-			draw_colored_polygon(PackedVector2Array([Vector2(arrow_x,-14),Vector2(arrow_x+direction*7,-9),Vector2(arrow_x,-4)]),accent)
-			_broadcast_text(Vector2(outer_x+direction*13,-5),"AT TABLE",12,accent,outer_align,true)
+			var dot := Vector2(outer_x+direction*4,-10)
+			draw_circle(dot,4.8,Color(accent,0.12),true,-1,true)
+			draw_circle(dot,2.8,accent,true,-1,true)
+			_broadcast_text(Vector2(outer_x+direction*14,-5),"AT TABLE",12,accent,outer_align,true)
 		_broadcast_text(Vector2(name_x,-2),"PLAYER %d" % (player_index+1),24,HUD_PRIMARY if active else Color("#c7cfd5"),align_mode,true)
 		if group==Match.OPEN:
 			_broadcast_text(Vector2(name_x,25),"OPEN TABLE",15,HUD_SECONDARY,align_mode)
@@ -1131,16 +1136,15 @@ func _draw_match_hud() -> void:
 			var group_name := "REDS" if group==Physics.Kind.RED else "YELLOWS"
 			_broadcast_text(Vector2(outer_x,25),group_name,12,accent if active else HUD_SECONDARY,outer_align,true)
 			if remaining==0:
-				draw_circle(_match_ball_position(player_index,0),13.0,Color("#080c10"),true,-1,true)
+				var at := _match_ball_position(player_index,0)
+				draw_texture_rect(HUD_SOCKET_TEXTURE,Rect2(at-Vector2.ONE*14.0,Vector2.ONE*28.0),false)
 				_broadcast_text(Vector2(name_x+(-33.0 if left else 33.0),25),"ON THE BLACK",14,HUD_SECONDARY,align_mode)
 			else:
 				for slot in range(7):
 					var at := _match_ball_position(player_index,slot)
 					# Subtle empty sockets; live balls use the actual sphere
 					# shader with the same markings as the playing surface.
-					draw_circle(at,13.3,Color("#10161b"),true,-1,true)
-					draw_arc(at,12.6,0,TAU,40,Color("#39454d"),0.9,true)
-					draw_arc(at,12.6,0,PI,20,Color("#53616a"),0.7,true)
+					draw_texture_rect(HUD_SOCKET_TEXTURE,Rect2(at-Vector2.ONE*14.0,Vector2.ONE*28.0),false)
 		var score_x := 542.0 if left else 738.0
 		_broadcast_text(Vector2(score_x,19),str(referee.scores[player_index]),39,HUD_PRIMARY,HORIZONTAL_ALIGNMENT_CENTER,true)
 		_broadcast_text(Vector2(score_x,32),"FRAMES",9,HUD_SECONDARY,HORIZONTAL_ALIGNMENT_CENTER)
@@ -1150,10 +1154,15 @@ func _draw_match_hud() -> void:
 	_broadcast_text(Vector2(640,-11),"SHOT CLOCK",11,HUD_SECONDARY,HORIZONTAL_ALIGNMENT_CENTER,true)
 	_broadcast_text(Vector2(640,21),"%02d" % ceili(referee.clock) if running else "—",34,clock_tint,HORIZONTAL_ALIGNMENT_CENTER,true)
 	var gauge := HUD_URGENT if urgent else HUD_ACCENT
-	draw_rect(Rect2(601,31,78,2),Color("#394650"))
-	if running:
-		var fraction := clampf(referee.clock/Match.SHOT_SECONDS,0.0,1.0)
-		draw_rect(Rect2(601,31,78*fraction,2),gauge)
+	var fraction := clampf(referee.clock/Match.SHOT_SECONDS,0.0,1.0) if running else 0.0
+	# Discrete illuminated ticks read like a precision timer rather than a web progress bar.
+	for tick in range(15):
+		var x := 602.0+tick*5.2
+		draw_rect(Rect2(x,30,4,4),Color("#111b22"))
+		var amount := clampf(fraction*15.0-tick,0.0,1.0)
+		if amount>0.0:
+			draw_rect(Rect2(x,30,4*amount,4),gauge.darkened(0.20))
+			draw_rect(Rect2(x,30,4*amount,1),gauge)
 	# Referee strip is deliberately quiet and separate from the scoreboard.
 	if referee.phase==Match.Phase.FRAME_OVER:
 		_panel(NEXT_FRAME,Color("#202c35"),5,Color("#41515d"))
