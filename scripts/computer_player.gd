@@ -131,7 +131,7 @@ func _offer_safety(sim,i: int,origin: Vector2) -> void:
 		candidates.append(_candidate(origin,n,_power_for_speed(speed),Vector2.ZERO,26.0-offset.length()*0.025,"safety"))
 		if level>=4:
 			for side in [-1.0,1.0]:
-				var cut := (n+n.orthogonal()*side*0.55).normalized()
+				var cut: Vector2 = (n+n.orthogonal()*float(side)*0.55).normalized()
 				var touch: Vector2 = ball.pos-cut*(ball.radius+Physics.WHITE_RADIUS)
 				if _clear(sim,origin,touch,Physics.WHITE_RADIUS,i):
 					candidates.append(_candidate(origin,touch-origin,_power_for_speed(speed*1.15),Vector2(0,0.12),21.0-offset.length()*0.02,"safety"))
@@ -232,7 +232,7 @@ func start(sim,referee) -> void:
 				variant["power"] = clampf(float(c["power"])*0.83,0.035,1.0)
 				variant["spin"] = Vector2(0.0,0.36 if level>=8 else 0.18)
 				trial_queue.append(variant)
-		elif trial_queue.is_empty():
+		elif pot_count==0 or (level>=8 and trial_queue.size()<limit-2):
 			trial_queue.append(c)
 		if trial_queue.size()>=maxi(1,limit-1):
 			break
@@ -310,7 +310,7 @@ func _finish_trial() -> void:
 			value = 25.0-_next_chance(trial,trial_ref)*skill()
 		# Minor tie-break toward simpler, lower-energy strokes.
 		value += float(trial_candidate["value"])*0.035-float(trial_candidate["power"])*2.0
-	if value>best_value:
+	if not trial.moving() and value>best_value:
 		best_value = value
 		best_trial = trial_candidate
 	finished_trials += 1
