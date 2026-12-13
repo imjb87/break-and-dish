@@ -141,7 +141,7 @@ func resolve(sim) -> Array[int]:
 		if chosen==Physics.Kind.RED or chosen==Physics.Kind.YELLOW:
 			groups[player] = chosen
 			groups[opponent()] = Physics.Kind.YELLOW if chosen==Physics.Kind.RED else Physics.Kind.RED
-			ready("Player %d on %s" % [player+1,"reds" if chosen==Physics.Kind.RED else "yellows"])
+			ready("Player %d continues" % (player+1))
 			return respots
 	elif sim.potted.has(target):
 		ready("Player %d continues" % (player+1))
