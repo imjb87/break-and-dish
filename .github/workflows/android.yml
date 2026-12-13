@@ -81,7 +81,9 @@ jobs:
         run: godot --headless --path . --script res://tests/jolt_lab.gd
       - name: Capture actual rendered game screenshots
         run: |
-          xvfb-run -a godot --path . --rendering-method gl_compatibility --resolution 1440x720 --script res://tests/capture.gd
+          set -o pipefail
+          timeout 180s xvfb-run -a godot --path . --rendering-method gl_compatibility --resolution 1440x720 --script res://tests/capture.gd 2>&1 | tee /tmp/capture.log
+          if grep -E 'Parse Error|SCRIPT ERROR|Failed to load script' /tmp/capture.log; then exit 1; fi
       - uses: actions/upload-artifact@v4
         with:
           name: reference-captures

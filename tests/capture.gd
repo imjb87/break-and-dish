@@ -109,9 +109,11 @@ func _capture() -> void:
 	# Capture live match HUD at two viewport widths and a frame-end state.
 	scene.match_mode = true
 	scene.referee.reset_frame(0)
-	scene.referee.groups = [Physics.Kind.RED,Physics.Kind.YELLOW]
+	scene.referee.groups[0] = Physics.Kind.RED
+	scene.referee.groups[1] = Physics.Kind.YELLOW
 	scene.referee.breaking = false
-	scene.referee.scores = [2,1]
+	scene.referee.scores[0] = 2
+	scene.referee.scores[1] = 1
 	scene.referee.clock = 4.0
 	scene.referee.message = "Player 1 continues"
 	scene.dirty = true
